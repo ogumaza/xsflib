@@ -1,36 +1,36 @@
 // SPDX-License-Identifier: MIT
 
-// An XMPlay input plugin: a template on each format's traits. XMPlay is a 32-bit Windows program. The plugin is
-// therefore a 32-bit DLL (see xsflib_add_xmplay_plugin). XMPlay calls it through the input interface of XMPlay's plugin
-// SDK (xmpin.h): to check a file, to read its length and tags, and to open, decode and seek it. Length and fade come
-// from the tags, or from the defaults on the plugin's options page. The text that the plugin shows of a file, its tags
-// and its info windows, comes from xsflib/xmplay/info_text.h.
+// An XMPlay input plugin: a template on the traits of each format. XMPlay is a 32-bit Windows program. The plugin is
+// therefore a 32-bit DLL (see xsflib_add_xmplay_plugin). XMPlay calls it through the input interface of the XMPlay
+// plugin SDK (xmpin.h): to check a file, to read its length and tags, and to open, decode and seek it. Length and fade
+// come from the tags, or from the defaults on the options page of the plugin. The text that the plugin shows of a file,
+// its tags and its info windows, comes from xsflib/xmplay/info_text.h.
 //
-// The format's player does the emulation. By default the plugin renders ahead on a worker thread and buffers the audio
-// (see xsflib/player/render_ahead.h). At the start and after a seek, playback waits until three seconds are buffered,
-// or until the track ends. Seeks well within the buffer are instant. Seeks further ahead wait for rendering to reach
-// the target. A player with snapshots takes them every few seconds on tracks longer than the buffer. Seeking back
-// before the buffered audio then restores the latest snapshot before the target and renders from there. Without
+// The player of the format runs the emulation. By default the plugin renders ahead on a worker thread and buffers the
+// audio (see xsflib/player/render_ahead.h). At the start and after a seek, playback waits until three seconds are
+// buffered, or until the track ends. Seeks well within the buffer are instant. Seeks further ahead wait for rendering
+// to reach the target. A player with snapshots takes them every few seconds on tracks longer than the buffer. Seeking
+// back before the buffered audio then restores the latest snapshot before the target and renders from there. Without
 // snapshots, such a seek renders from the start of the track. With rendering ahead turned off, Process renders each
 // block itself. A player with snapshots then takes them on every track.
 //
-// The options page (xsflib/xmplay/options_page.h) sets the length and fade of files without a length tag, endless
-// playback and rendering ahead.
+// The options page (xsflib/xmplay/options_page.h) sets the settings of xsflib/player/settings.h, the length and fade of
+// files without a length tag, the fade curve, endless playback and rendering ahead.
 //
-// A format's plugin defines its traits and XMPIN_GetInterface. XMPIN_GetInterface returns Plugin<Traits>::GetInterface,
-// and the SDK's xmpin.def exports it by that name. The traits provide:
+// The plugin of a format defines its traits and XMPIN_GetInterface. XMPIN_GetInterface returns
+// Plugin<Traits>::GetInterface, and xmpin.def of the SDK exports it by that name. The traits provide:
 //
-//   using Player            the format's player (see xsflib/player/playback.h)
-//   using Set               the set that the format's loader assembles and Player::Load takes
-//   static LoadSet          (path, reader, set, separators) -> std::optional<std::string>, the loader's error
-//   kName                   the format's name ("xyz"): the plugin's name in XMPlay, and the filetype tag
+//   using Player            the player of the format (see xsflib/player/playback.h)
+//   using Set               the set that the loader of the format assembles and Player::Load takes
+//   static LoadSet          (path, reader, set, separators) -> std::optional<std::string>, the error of the loader
+//   kName                   the name of the format ("xyz"): the name of the plugin in XMPlay, and the filetype tag
 //   kExtensions             the extensions that play, without dots
-//   kPlaybackTags           the format's tags that set how a file plays, such as a sequence's variables. They aren't
-//                           metadata, and XMPlay doesn't show them
-//   kPsfVersion             the format's PSF version byte
+//   kPlaybackTags           the tags of the format that set how a file plays, such as the variables of a sequence.
+//                           They aren't metadata, and XMPlay doesn't show them
+//   kPsfVersion             the PSF version byte of the format
 //   kMaxFileSize            the largest file the plugin reads into memory
-//   kVersion                the plugin's version, for its About box
-//   kAbout                  the About box's text
+//   kVersion                the version of the plugin, for its About box
+//   kAbout                  the text of the About box
 //
 // The foobar2000 template (xsflib/foobar2000/input.h) takes the same traits except kVersion and kAbout. It takes
 // kDecoderName and the GUIDs besides. A format with both plugins can define the shared traits in one struct (see that
@@ -55,6 +55,7 @@
 
 #include "xsflib/player/playback.h"
 #include "xsflib/player/render_ahead.h"
+#include "xsflib/player/settings.h"
 #include "xsflib/psf/psf.h"
 #include "xsflib/xmplay/info_text.h"
 #include "xsflib/xmplay/options_page.h"
@@ -69,7 +70,7 @@ constexpr std::size_t kBlockFrames = 1024; // frames that Process renders or rea
 // The first XMPlay with 64-bit file sizes and seeks in XMPFUNC_FILE (GetSize64 and Seek64): 3.8.2.
 constexpr DWORD kMinXmplayVersion = 0x03080200;
 
-// `text` in UTF-16, for Windows' functions.
+// `text` in UTF-16, for the Windows functions.
 inline std::wstring Wide(std::string_view text)
 {
     if (text.empty())
@@ -86,15 +87,16 @@ inline std::wstring Wide(std::string_view text)
 
 } // namespace detail
 
-// XMPlay's input plugin for the format's files. XMPlay plays one file at a time: Open, then Process and SetPosition on
-// its decoding thread, then Close. Meanwhile it may check and read other files on other threads (CheckFile and
-// GetFileInfo), and show the open file's tags and info on its main thread. No function lets an exception reach XMPlay.
+// The XMPlay input plugin for the files of the format. XMPlay plays one file at a time: Open, then Process and
+// SetPosition on its decoding thread, then Close. Meanwhile it may check and read other files on other threads
+// (CheckFile and GetFileInfo), and show the tags and info of the open file on its main thread. No function lets an
+// exception reach XMPlay.
 template <typename Traits>
 class Plugin
 {
 public:
-    // XMPIN_GetInterface: the plugin's functions, or nullptr when XMPlay asks for another version of the interface
-    // (`face`) or is older than 3.8.2. `faceproc` gives XMPlay's functions.
+    // XMPIN_GetInterface: the functions of the plugin, or nullptr when XMPlay asks for another version of the interface
+    // (`face`) or is older than 3.8.2. `faceproc` gives the XMPlay functions.
     static XMPIN* GetInterface(DWORD face, InterfaceProc faceproc)
     {
         if (face != XMPIN_FACE || faceproc == nullptr)
@@ -144,11 +146,11 @@ private:
 
     using OpenedFile = std::unique_ptr<void, FileCloser>;
 
-    // Windows paths never hold '|'. With it among the separators, a set in an archive whose files' paths read
+    // Windows paths never contain '|'. With it among the separators, a set in an archive whose file paths read
     // archive|file finds its libraries in the archive.
     static constexpr std::string_view kSeparators = "/\\|";
 
-    static constexpr float kSampleScale = 1.0f / 32768.0f; // 16-bit samples to XMPlay's floats
+    static constexpr float kSampleScale = 1.0f / 32768.0f; // 16-bit samples to XMPlay floats
 
     // The interface that GetInterface gives XMPlay.
     static XMPIN Interface(const char* extensions)
@@ -174,7 +176,8 @@ private:
         return plugin;
     }
 
-    // XMPIN's exts: the file type's name, then the extensions separated by '/'. c_str() ends the list with '\0'.
+    // The exts of XMPIN: the name of the file type, then the extensions separated by '/'. c_str() ends the list with
+    // '\0'.
     static std::string Extensions()
     {
         std::string list = Traits::kName;
@@ -206,7 +209,7 @@ private:
         }
     }
 
-    // Whether `file` starts with the PSF signature and the format's version.
+    // Whether `file` starts with the PSF signature and the version of the format.
     static BOOL WINAPI CheckFile(const char* /*filename*/, XMPFILE file)
     {
         if (file == nullptr)
@@ -224,8 +227,8 @@ private:
         return head[0] == 'P' && head[1] == 'S' && head[2] == 'F' && head[3] == Traits::kPsfVersion;
     }
 
-    // The number of tracks in `file`: 1, or 0 when it isn't one of the format's files. Gives the track's length and
-    // tags in memory from XMPlay's Alloc, which XMPlay frees.
+    // The number of tracks in `file`: 1, or 0 when it isn't a file of the format. Gives the length and the tags of the
+    // track in memory from the XMPlay Alloc. XMPlay frees it.
     static DWORD WINAPI FileInfo(const char* /*filename*/, XMPFILE file, float** length, char** tags)
     {
         try
@@ -236,7 +239,7 @@ private:
                 return 0;
             }
 
-            const float seconds = Seconds(LengthOf(psf.tags, Page::Current()));
+            const float seconds = Duration(psf.tags, Page::Current());
             const std::string block = TagBlock(psf.tags);
             if (length != nullptr)
             {
@@ -262,8 +265,8 @@ private:
         }
     }
 
-    // Opens a file for playback: reads it and its libraries, and starts the player. Returns 2 (XMPlay may close
-    // `file`, which the plugin has read), or 0 when the file doesn't play.
+    // Opens a file for playback: reads it and its libraries, and starts the player. Returns 2, or 0 when the file
+    // doesn't play. 2 lets XMPlay close `file`: the plugin has read it.
     static DWORD WINAPI Open(const char* filename, XMPFILE file)
     {
         CloseTrack();
@@ -287,7 +290,7 @@ private:
                 return 0;
             }
 
-            // The file and its libraries, read through XMPlay's file functions.
+            // The file and its libraries, read through the XMPlay file functions.
             const psf::FileReader reader = [&](const std::string& library, std::vector<uint8_t>& out)
             {
                 if (library == path)
@@ -316,7 +319,12 @@ private:
                 set_rate_ = playback->SampleRate();
             }
 
+            // Start has found the first sound. The length of the playback is then the length of the track. Endless
+            // playback shows the length from the tags.
             const player::TrackLength length = LengthOf(psf.tags, settings);
+            const float seconds =
+                settings.endless ? Duration(psf.tags, settings)
+                                 : static_cast<float>(static_cast<double>(playback->LengthFrames()) / SampleRate());
             if (settings.render_ahead)
             {
                 ahead_ = std::make_unique<player::RenderAhead>(std::move(playback));
@@ -335,7 +343,7 @@ private:
                 open_ = true;
             }
 
-            in_->SetLength(Seconds(length), TRUE);
+            in_->SetLength(seconds, TRUE);
 
             return 2;
         }
@@ -351,7 +359,7 @@ private:
         CloseTrack();
     }
 
-    // The rate of the open track's frames.
+    // The rate of the frames of the open track.
     static int SampleRate()
     {
         if constexpr (Playback::kSampleRate != 0)
@@ -364,7 +372,7 @@ private:
         }
     }
 
-    // The format of Process's samples: stereo at the player's rate, from 16-bit samples.
+    // The format of the samples of Process: stereo at the rate of the player, from 16-bit samples.
     static void WINAPI SetFormat(XMPFORMAT* format)
     {
         if (format == nullptr)
@@ -377,7 +385,7 @@ private:
         format->res = 2;
     }
 
-    // The open file's tags, in memory from XMPlay's Alloc, or nullptr when no file is open.
+    // The tags of the open file, in memory from the XMPlay Alloc, or nullptr when no file is open.
     static char* WINAPI OpenTags()
     {
         try
@@ -391,7 +399,7 @@ private:
         }
     }
 
-    // The main window's info: the format and the sample rate. XMPlay fills in the length.
+    // The info of the main window: the format and the sample rate. XMPlay fills in the length.
     static void WINAPI InfoText(char* format, char* /*length*/)
     {
         if (format != nullptr)
@@ -400,7 +408,7 @@ private:
         }
     }
 
-    // The General info window's text: lines of a heading and a value, separated by a tab.
+    // The text of the General info window: lines of a heading and a value, separated by a tab.
     static void WINAPI GeneralInfo(char* buffer)
     {
         if (buffer == nullptr)
@@ -424,7 +432,7 @@ private:
         }
     }
 
-    // The Message info window's text: the open file's tags, by their PSF names.
+    // The text of the Message info window: the tags of the open file, by their PSF names.
     static void WINAPI MessageInfo(char* buffer)
     {
         if (buffer == nullptr)
@@ -449,7 +457,7 @@ private:
     // Seeks to `position` milliseconds. Returns the position in seconds, or -1 when the seek fails.
     static double WINAPI SetPosition(DWORD position)
     {
-        // XMPlay's special positions (loops, tails and subsongs) have the top bit set. The plugin offers none of them.
+        // XMPlay sets the top bit of its special positions: loops, tails and subsongs. The plugin offers none of them.
         if ((position & XMPIN_POS_SUBSONG) != 0 || (!ahead_ && !playback_))
         {
             return -1;
@@ -526,7 +534,7 @@ private:
         length_ = {};
     }
 
-    // Whether XMPlay wants the plugin to stop waiting, such as when playback stops during a long seek.
+    // Whether XMPlay asks the plugin to stop waiting, such as when playback stops during a long seek.
     static bool Cancelled()
     {
         return misc_->CheckCancel() != FALSE;
@@ -558,35 +566,37 @@ private:
         return done == data.size();
     }
 
-    // Reads the file at `path` through XMPlay's file functions.
+    // Reads the file at `path` through the XMPlay file functions.
     static bool ReadPath(const std::string& path, std::vector<uint8_t>& data)
     {
         const OpenedFile file(file_->Open(path.c_str()));
         return file != nullptr && ReadWhole(file.get(), data);
     }
 
-    // Reads the tags of `file`, and checks that it's one of the format's files. The program isn't read.
+    // Reads the tags of `file`, and checks that it's a file of the format. The program isn't read.
     static bool ReadPsf(XMPFILE file, psf::PsfFile& psf)
     {
         std::vector<uint8_t> data;
         return ReadWhole(file, data) && !psf::ParsePsf(data, psf, false) && psf.version == Traits::kPsfVersion;
     }
 
-    // XMPlay's tags for `tags` (detail::TagBlock).
+    // The XMPlay tags for `tags` (detail::TagBlock).
     static std::string TagBlock(const psf::Tags& tags)
     {
         return detail::TagBlock(tags, Traits::kName, Traits::kPlaybackTags, text_, misc_);
     }
 
-    // The length and fade of a file with `tags`: from its length and fade tags, or the defaults.
+    // The length and fade of a file with `tags`: from its length, fade and loop tags, or the defaults.
     static player::TrackLength LengthOf(const psf::Tags& tags, const Settings& settings)
     {
         return player::TagLength(tags, OptionsFrom(settings));
     }
 
-    static float Seconds(const player::TrackLength& length)
+    // The duration of a file with `tags` in seconds, as Playback plays it. With a length that counts from the boot, the
+    // silence at the start of the sound can shorten it (see player::TagDuration).
+    static float Duration(const psf::Tags& tags, const Settings& settings)
     {
-        return static_cast<float>(static_cast<double>(length.play_ms + length.fade_ms) / 1000.0);
+        return static_cast<float>(player::TagSeconds(tags, OptionsFrom(settings)));
     }
 
     // How a track plays with `settings`. Every track takes snapshots: XMPlay opens files only to play them.
@@ -595,24 +605,26 @@ private:
         Options options;
         options.default_length_ms = settings.default_length_s * 1000LL;
         options.default_fade_ms = settings.default_fade_s * 1000LL;
+        options.fade_exponent = settings.fade_exponent;
         options.endless = settings.endless;
+        player::ApplyTrackSettings(settings.track, options);
 
         return options;
     }
 
-    // XMPlay's functions, from GetInterface.
+    // The XMPlay functions, from GetInterface.
     inline static XMPFUNC_IN* in_ = nullptr;
     inline static XMPFUNC_MISC* misc_ = nullptr;
     inline static XMPFUNC_FILE* file_ = nullptr;
     inline static XMPFUNC_TEXT* text_ = nullptr;
 
-    // The open track's playback, which XMPlay's decoding thread uses.
+    // The playback of the open track. The decoding thread of XMPlay uses it.
     inline static std::unique_ptr<Playback> playback_;         // when Process renders the blocks itself
     inline static std::unique_ptr<player::RenderAhead> ahead_; // owns the Playback while rendering ahead
     inline static std::vector<int16_t> buffer_;
     inline static std::atomic<int> set_rate_{0}; // for a player whose rate depends on the set, what Start settled
 
-    // The open track's tags and length, which the info functions read on other threads.
+    // The tags and length of the open track. The info functions read them on other threads.
     inline static std::mutex track_mutex_;
     inline static bool open_ = false;          // guarded by track_mutex_
     inline static psf::Tags tags_;             // guarded by track_mutex_

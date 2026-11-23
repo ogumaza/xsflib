@@ -78,7 +78,7 @@ public:
 
     double Volume() const
     {
-        return 1.0;
+        return volume_;
     }
 
     State GetState() const
@@ -98,6 +98,7 @@ public:
 
     int starts_ = 0;
     uint64_t finish_at_ = 300;
+    double volume_ = 1.0; // what Volume gives
 
 protected:
     uint64_t position_ = 0;
@@ -108,7 +109,7 @@ private:
     std::string error_;
 };
 
-// A ramp player that takes snapshots: each holds the frame it was taken at.
+// A ramp player that takes snapshots: each contains the frame it was taken at.
 class SnapshotRampPlayer : public RampPlayer
 {
 public:

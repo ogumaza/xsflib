@@ -6,6 +6,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <ios>
@@ -54,9 +55,23 @@ fs::path DefaultOutputDir(const std::string& input, const std::string& suffix)
     return InputPath(input).parent_path() / (NameOfInput(input) + suffix);
 }
 
+int NoSoundMatches(const std::string& only_text, bool bgm)
+{
+    if (only_text.empty())
+    {
+        std::fprintf(stderr, "error: no sequence is music (--bgm)\n");
+    }
+    else
+    {
+        std::fprintf(stderr, "error: no %s matches '%s'\n", bgm ? "music" : "sound", only_text.c_str());
+    }
+
+    return 1;
+}
+
 std::vector<std::string> ArchiveFolders(const std::vector<std::string>& paths)
 {
-    // Each path's parts from the archive up: its name without the extension, then the folders above it.
+    // The parts of each path from the archive up: its name without the extension, then the folders above it.
     std::vector<std::vector<std::string>> parts;
     for (const auto& path : paths)
     {

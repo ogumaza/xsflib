@@ -19,7 +19,7 @@ namespace xsflib::detail
 
 using ShaBlock = std::array<uint8_t, 64>;
 
-// Adds `data` to a message of `length` bytes so far. The message's last `buffered` bytes wait in `buffer`. Calls
+// Adds `data` to a message of `length` bytes so far. The last `buffered` bytes of the message wait in `buffer`. Calls
 // `block` with each block that fills.
 template <typename Block>
 void ShaUpdate(std::span<const uint8_t> data, ShaBlock& buffer, std::size_t& buffered, uint64_t& length,

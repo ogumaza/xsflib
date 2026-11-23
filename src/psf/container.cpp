@@ -270,7 +270,8 @@ double TagVolume(const Tags& tags)
 
 bool IsSystemTag(std::string_view name)
 {
-    return name.starts_with("_lib") || name == "length" || name == "fade" || name == "volume" || name == "utf8";
+    return name.starts_with("_lib") || name == "length" || name == "fade" || name == "loop_start" ||
+           name == "loop_length" || name == "volume" || name == "utf8";
 }
 
 bool ReadWholeFile(const std::string& path, std::vector<uint8_t>& data)

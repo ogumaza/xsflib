@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 
-// ZIP archives that a test builds in memory, in the layout of PKWARE's APPNOTE.TXT: each entry's local header and
-// bytes, then the central directory and its end record. An entry is stored, or deflated by the test beforehand. The
-// archives have no times, no extra fields, no comments and no ZIP64 records.
+// ZIP archives that a test builds in memory, in the layout of PKWARE's APPNOTE.TXT: the local header and the bytes of
+// each entry, then the central directory and its end record. An entry is stored, or deflated by the test beforehand.
+// The archives have no times, no extra fields, no comments and no ZIP64 records.
 
 #pragma once
 
@@ -77,8 +77,8 @@ inline ZipArchiveEntry DeflatedEntry(std::string name, std::vector<uint8_t> defl
 // An archive of `entries`, in their order.
 inline std::vector<uint8_t> ZipArchive(const std::vector<ZipArchiveEntry>& entries)
 {
-    // The fields that an entry's local header and its record in the central directory share, from the method to the
-    // name's length. Neither has a time.
+    // The fields that the local header of an entry and its record in the central directory share, from the method to
+    // the length of the name. Neither has a time.
     const auto append_fields = [](std::vector<uint8_t>& out, const ZipArchiveEntry& entry)
     {
         AppendLe16(out, entry.method);
@@ -89,7 +89,7 @@ inline std::vector<uint8_t> ZipArchive(const std::vector<ZipArchiveEntry>& entri
         AppendLe16(out, static_cast<uint16_t>(entry.name.size()));
     };
 
-    // Each entry's local header, with no flags and no extra field, then its name and its bytes.
+    // The local header of each entry, with no flags and no extra field, then its name and its bytes.
     std::vector<uint8_t> zip;
     std::vector<uint32_t> offsets;
     for (const ZipArchiveEntry& entry : entries)
@@ -104,8 +104,8 @@ inline std::vector<uint8_t> ZipArchive(const std::vector<ZipArchiveEntry>& entri
         zip.insert(zip.end(), entry.stored.begin(), entry.stored.end());
     }
 
-    // The central directory: each entry's record, with no extra field, comment or attributes, and the offset of its
-    // local header.
+    // The central directory: the record of each entry, with no extra field, comment or attributes, and the offset of
+    // its local header.
     const auto directory = static_cast<uint32_t>(zip.size());
     for (std::size_t i = 0; i < entries.size(); i++)
     {
@@ -123,7 +123,7 @@ inline std::vector<uint8_t> ZipArchive(const std::vector<ZipArchiveEntry>& entri
         zip.insert(zip.end(), entries[i].name.begin(), entries[i].name.end());
     }
 
-    // The end record: one disk, the count of the entries, the directory's size and offset, and no comment.
+    // The end record: one disk, the count of the entries, the size and offset of the directory, and no comment.
     const auto directory_size = static_cast<uint32_t>(zip.size()) - directory;
     AppendLe32(zip, detail::kZipEndOfCentralDirectory);
     AppendLe32(zip, 0);

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
-// A folder for a test's files in the system's temporary folder. Each run of a test gets a new folder. Two runs of one
-// test at the same time, such as a Release and a Debug suite side by side, then keep their files apart.
+// A folder for the files of a test in the temporary folder of the system. Each run of a test gets a new folder. Two
+// runs of one test at the same time, such as a Release and a Debug suite side by side, then keep their files apart.
 
 #pragma once
 
@@ -13,8 +13,8 @@
 namespace xsflib::testing
 {
 
-// Makes a new, empty folder in the system's temporary folder, and deletes it with its files when it goes out of scope.
-// The folder's name is `name` and a time stamp.
+// Makes a new, empty folder in the temporary folder of the system, and deletes it with its files when it goes out of
+// scope. The name of the folder is `name` and a time stamp.
 class TempFolder
 {
 public:

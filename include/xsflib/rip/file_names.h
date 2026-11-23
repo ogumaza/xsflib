@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-// The names of a rip's files.
+// The names of the files of a rip.
 
 #pragma once
 
@@ -25,15 +25,19 @@ public:
     std::string Library(const std::string& base);
 
     // The name for the library `library` in `folder`. `folder` is the folder that these names are for. The name is the
-    // one that Library(base) gives, unless `folder` already holds a file of that name with other contents. An earlier
-    // rip may have written that file for its minis. Library(base) then gives the next name to try:
+    // one that Library(base) gives, unless `folder` already contains a file of that name with other contents. An
+    // earlier rip may have written that file for its minis. Library(base) then gives the next name to try:
     // "<base>_2<library extension>", then "_3" and so on. A file of that name is read only when its size equals the
-    // library's.
+    // size of the library.
     std::string LibraryIn(const std::filesystem::path& folder, const std::string& base,
                           std::span<const uint8_t> library);
 
     // "<index, four digits> <label><mini extension>".
     std::string Mini(uint32_t index, const std::string& label);
+
+    // "<number> <title><mini extension>", with `number` in `digits` digits or more. Unlike Mini(), the name keeps
+    // `title` as it is. The caller makes `title` valid in a file name.
+    std::string NumberedMini(uint32_t number, int digits, const std::string& title);
 
 private:
     std::string Unique(const std::string& stem, const std::string& extension);

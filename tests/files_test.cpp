@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 
 // Checks the common files' helpers for files and numbers (xsflib/files.h and xsflib/text.h): UTF-8 paths, reading and
-// writing whole files, hex, and whole numbers from text.
+// writing whole files, hex, whole numbers and decimals from text. It also checks the tests' reading of a whole file
+// (xsflib/testing/files.h).
 // The test also checks how SplitList splits a list into its items.
 
 #include "xsflib/files.h"
@@ -13,11 +14,13 @@
 #include <ios>
 #include <optional>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <vector>
 
 #include "xsflib/testing/check.h"
+#include "xsflib/testing/files.h"
 #include "xsflib/testing/temp_folder.h"
 #include "xsflib/text.h"
 
@@ -63,6 +66,11 @@ void TestFiles()
 
     XSFLIB_CHECK(!xsflib::ReadFile(missing, read));
     XSFLIB_CHECK(xsflib::WriteFile(missing, data) == "can't write " + xsflib::Utf8(missing));
+
+    // A test's reading of a whole file gives the bytes, or throws with the path.
+    XSFLIB_CHECK(!xsflib::WriteFile(path, data) && xsflib::testing::ReadTestFile(path) == data);
+    XSFLIB_CHECK(xsflib::testing::ErrorOf<std::runtime_error>([&missing] { xsflib::testing::ReadTestFile(missing); }) ==
+                 "can't read " + xsflib::Utf8(missing));
 
     // A stream reads whole too. A zero byte doesn't end it.
     std::istringstream stream(std::string("abc\0def", 7), std::ios::binary);
@@ -178,6 +186,21 @@ void TestReadDecimal()
     XSFLIB_CHECK(!xsflib::ReadDecimal("", kC) && !xsflib::ReadDecimal("x", kC) && !xsflib::ReadDecimal(" ", kC));
 }
 
+void TestParsePlainDecimal()
+{
+    // Digits, then an optional '.' and more digits, with white space around them.
+    XSFLIB_CHECK(xsflib::ParsePlainDecimal("1.3") == 1.3f);
+    XSFLIB_CHECK(xsflib::ParsePlainDecimal(" 1.1625 ") == 1.1625f);
+    XSFLIB_CHECK(xsflib::ParsePlainDecimal("\t2\r\n") == 2.0f);
+    XSFLIB_CHECK(xsflib::ParsePlainDecimal("17") == 17.0f && xsflib::ParsePlainDecimal("0.01") == 0.01f);
+
+    // A sign, a ',', an exponent, a '.' without digits on both sides, and text that isn't a number.
+    for (const char* text : {"", " ", "abc", "-1", "+1", "1e3", "1,5", "1.", ".5", "1 2", "1..2", "inf", "0x1"})
+    {
+        xsflib::testing::Check(!xsflib::ParsePlainDecimal(text), std::string("'") + text + "' isn't read");
+    }
+}
+
 } // namespace
 
 int main()
@@ -193,6 +216,7 @@ int main()
         TestParseAssignment();
         TestSplitList();
         TestReadDecimal();
+        TestParsePlainDecimal();
     };
 
     return xsflib::testing::RunTest("files", tests);

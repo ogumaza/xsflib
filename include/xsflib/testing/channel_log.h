@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: MIT
 
 // What a play test writes of a sound it plays: the output as a WAV file, and a log of the channels that sound. Two logs
-// of the same sound can then be compared line for line. One can come from a game's code. The other can come from a
+// of the same sound can then be compared line for line. One can come from the code of a game. The other can come from a
 // model of that code.
 //
 // The channel log has a line for each channel that sounds after each frame, tab-separated: the frame, the state of the
-// sound library's random numbers after it, the note, then each field of ChannelState. Floats have 9 significant digits.
-// That's enough to give a float back exactly. A log with the sends has four more columns at the end of each line: the
-// main send and the sends to aux buses A to C. A frame in which no channel sounds has a line with note 0 and the random
-// numbers' state. The notes are numbered from 1 in the order they start. A note starts when its channel appears, or
-// when a channel takes a new key or comes out of its release.
+// random numbers of the sound library after it, the note, then each field of ChannelState. Floats have 9 significant
+// digits. That's enough to give a float back exactly. A log with the sends has four more columns at the end of each
+// line: the main send and the sends to aux buses A to C. A frame in which no channel sounds has a line with note 0 and
+// the state of the random numbers. The notes are numbered from 1 in the order they start. A note starts when its
+// channel appears, or when a channel takes a new key or comes out of its release.
 //
 // A test that includes this header links xsflib::common for WriteFile (xsflib/files.h).
 
@@ -51,7 +51,7 @@ struct ChannelState
     std::array<float, 3> fx_send{}; // and the sends to the aux buses A to C: D9, DA and DE / 127, plus additions
 };
 
-// Writes `samples`, stereo frames at 48 kHz, as a 16-bit WAV file. Returns WriteFile's error, or nothing.
+// Writes `samples`, stereo frames at 48 kHz, as a 16-bit WAV file. Returns the error of WriteFile, or nothing.
 inline std::optional<std::string> WriteWav(const std::filesystem::path& path, const std::vector<int16_t>& samples)
 {
     return WriteFile(path, WavFile(samples, 2, 48000));
@@ -84,7 +84,7 @@ public:
         std::map<uint32_t, Last> last;
         for (const ChannelState& c : channels)
         {
-            // The note: the channel's last one. A new key, or a return from the release, starts another.
+            // The note: the last one of the channel. A new key, or a return from the release, starts another.
             const auto before = last_.find(c.id);
             const bool same = before != last_.end() && before->second.key == c.key &&
                               !(before->second.envelope == 4 && c.envelope < 4);

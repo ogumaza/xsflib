@@ -14,8 +14,10 @@
 include(FetchContent)
 list(LENGTH CMAKE_OSX_ARCHITECTURES xsflib_osx_architectures)
 
-# The libraries that had to be downloaded. An installed xsflib can't refer to them.
+# The libraries that had to be downloaded, and the targets that build them. XSFLIB_INSTALL installs them beside xsflib
+# (XsflibInstall.cmake).
 set(XSFLIB_FETCHED_DEPENDENCIES "")
+set(XSFLIB_FETCHED_TARGETS "")
 
 # Adds the interface library xsflib_<name> with the alias xsflib::<name>, linked with the library that was found.
 function(xsflib_add_dependency name library)
@@ -58,16 +60,18 @@ if (XSFLIB_PSF OR XSFLIB_DISC_LIBRARIES OR XSFLIB_ZLIB)
             GIT_REPOSITORY https://github.com/madler/zlib.git
             GIT_TAG v1.4
             GIT_SHALLOW TRUE)
-        # Build only the static library, without zlib's DLL, tests or install rules. The DLL's resource script doesn't
-        # compile with clang-cl.
-        foreach (option ZLIB_BUILD_SHARED ZLIB_BUILD_TESTING ZLIB_INSTALL)
+        # Build only the static library, without zlib's DLL or tests. The DLL's resource script doesn't compile with
+        # clang-cl. zlib's install rules and CMake package come only with XSFLIB_INSTALL.
+        foreach (option ZLIB_BUILD_SHARED ZLIB_BUILD_TESTING)
             set(${option} OFF CACHE BOOL "" FORCE)
         endforeach()
         set(ZLIB_BUILD_STATIC ON CACHE BOOL "" FORCE)
+        set(ZLIB_INSTALL ${XSFLIB_INSTALL} CACHE BOOL "" FORCE)
         FetchContent_MakeAvailable(zlib)
         set_property(DIRECTORY ${zlib_SOURCE_DIR} PROPERTY EXCLUDE_FROM_ALL TRUE)
         add_library(ZLIB::ZLIB ALIAS zlibstatic)
         list(APPEND XSFLIB_FETCHED_DEPENDENCIES zlib)
+        list(APPEND XSFLIB_FETCHED_TARGETS zlibstatic)
     endif()
 endif()
 
@@ -106,6 +110,7 @@ if (XSFLIB_DISC_LIBRARIES OR XSFLIB_ZSTD)
         target_include_directories(libzstd_static INTERFACE $<BUILD_INTERFACE:${zstd_SOURCE_DIR}/lib>)
         xsflib_add_dependency(zstd libzstd_static)
         list(APPEND XSFLIB_FETCHED_DEPENDENCIES zstd)
+        list(APPEND XSFLIB_FETCHED_TARGETS libzstd_static)
     endif()
 endif()
 
@@ -137,6 +142,7 @@ if (XSFLIB_DISC_LIBRARIES)
         target_include_directories(liblzma INTERFACE $<BUILD_INTERFACE:${xz_SOURCE_DIR}/src/liblzma/api>)
         xsflib_add_dependency(lzma liblzma)
         list(APPEND XSFLIB_FETCHED_DEPENDENCIES xz)
+        list(APPEND XSFLIB_FETCHED_TARGETS liblzma)
     endif()
 
     # bzip2.
@@ -171,6 +177,7 @@ if (XSFLIB_DISC_LIBRARIES)
         endif()
         xsflib_add_dependency(bzip2 xsflib_bzip2_library)
         list(APPEND XSFLIB_FETCHED_DEPENDENCIES bzip2)
+        list(APPEND XSFLIB_FETCHED_TARGETS xsflib_bzip2_library)
     endif()
 endif()
 
@@ -201,10 +208,12 @@ if (XSFLIB_CLI)
             GIT_REPOSITORY https://github.com/xiph/flac.git
             GIT_TAG 1.5.0
             GIT_SHALLOW TRUE)
+        # flac's CMake package comes only with XSFLIB_INSTALL.
         foreach (option BUILD_CXXLIBS BUILD_PROGRAMS BUILD_EXAMPLES BUILD_DOCS INSTALL_MANPAGES
-                        INSTALL_PKGCONFIG_MODULES INSTALL_CMAKE_CONFIG_MODULE WITH_OGG)
+                        INSTALL_PKGCONFIG_MODULES WITH_OGG)
             set(${option} OFF CACHE BOOL "" FORCE)
         endforeach()
+        set(INSTALL_CMAKE_CONFIG_MODULE ${XSFLIB_INSTALL} CACHE BOOL "" FORCE)
         xsflib_fetch_without_tests(flac)
         FetchContent_GetProperties(flac)
         # Build only libFLAC: the helper libraries of flac's programs would be built by default too.
@@ -215,22 +224,30 @@ if (XSFLIB_CLI)
         endif()
         set(xsflib_flac FLAC::FLAC)
         list(APPEND XSFLIB_FETCHED_DEPENDENCIES flac)
+        list(APPEND XSFLIB_FETCHED_TARGETS FLAC)
     endif()
     xsflib_add_dependency(flac ${xsflib_flac})
 endif()
 
 # seqlib, for xsflib::testing's checks. A project that uses xsflib may add seqlib first. Otherwise xsflib adds the
 # copy in externals/seqlib, or finds an installed seqlib where the copy is missing. The checks are headers alone. The
-# copy's library is built only for a target that links it. An install requires installed copies of seqlib and the
-# other libraries.
+# copy's library is built only for a target that links it. With XSFLIB_INSTALL, the copy is built and installed beside
+# xsflib.
+set(XSFLIB_SEQLIB_INSTALLED OFF)
 if (NOT TARGET seqlib::seqlib)
-    if (XSFLIB_INSTALL)
+    if (EXISTS ${PROJECT_SOURCE_DIR}/externals/seqlib/CMakeLists.txt)
+        if (XSFLIB_INSTALL)
+            set(SEQLIB_INSTALL ON)
+            add_subdirectory(externals/seqlib)
+            set(XSFLIB_SEQLIB_INSTALLED ON)
+        else()
+            add_subdirectory(externals/seqlib EXCLUDE_FROM_ALL)
+        endif()
+    elseif (XSFLIB_INSTALL)
         find_package(seqlib 1.0 REQUIRED)
-    elseif (EXISTS ${PROJECT_SOURCE_DIR}/externals/seqlib/CMakeLists.txt)
-        add_subdirectory(externals/seqlib EXCLUDE_FROM_ALL)
     else()
         # The copy is missing from a clone whose submodules weren't fetched recursively, such as a clone of a project
-        # that holds xsflib as a submodule. The message gives the copy's folder relative to the top-level project.
+        # that contains xsflib as a submodule. The message gives the copy's folder relative to the top-level project.
         find_package(seqlib 1.0 QUIET)
         if (NOT seqlib_FOUND)
             file(RELATIVE_PATH xsflib_seqlib_folder ${CMAKE_SOURCE_DIR} ${PROJECT_SOURCE_DIR}/externals/seqlib)

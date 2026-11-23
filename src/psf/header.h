@@ -20,8 +20,8 @@ namespace xsflib::psf::detail
 // The size of the header: "PSF", the version, and three 32-bit fields.
 constexpr std::size_t kHeaderSize = 16;
 
-// A PSF file's header: the version, the sizes of the reserved area and of the compressed program, and the program's
-// CRC. `complete` says whether the file holds the reserved area and the program that the sizes give.
+// The header of a PSF file: the version, the sizes of the reserved area and of the compressed program, and the CRC of
+// the program. `complete` is true when the file contains the reserved area and the program that the sizes give.
 struct PsfHeader
 {
     uint8_t version = 0;

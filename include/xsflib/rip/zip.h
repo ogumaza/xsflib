@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-// A reader of ZIP archives, for ROM sets. It reads stored and deflated entries, and checks each entry's CRC-32. It
+// A reader of ZIP archives, for ROM sets. It reads stored and deflated entries, and checks the CRC-32 of each entry. It
 // doesn't read ZIP64 archives, encrypted entries or archives that span several files.
 
 #pragma once

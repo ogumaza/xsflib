@@ -33,7 +33,7 @@ namespace
 
 namespace fs = std::filesystem;
 
-// A chip's identity: its size and SHA-1.
+// The identity of a chip: its size and SHA-1.
 using ChipKey = std::pair<uint64_t, std::string>;
 
 // Whether `name` ends in `extension`, with ASCII letters in any case.
@@ -124,7 +124,7 @@ std::optional<std::string> ReadRomSet(const fs::path& path, const std::set<uint6
         return std::nullopt;
     }
 
-    // A folder may hold more than the set. Only files of a chip's size are read.
+    // A folder may contain more than the set. Only files of the size of a chip are read.
     for (const fs::directory_entry& entry : fs::directory_iterator(path, error))
     {
         std::error_code entry_error;

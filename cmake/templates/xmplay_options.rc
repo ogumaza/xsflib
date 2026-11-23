@@ -10,13 +10,28 @@
 STYLE DS_SETFONT | DS_CONTROL | WS_CHILD
 FONT 8, "MS Shell Dlg"
 BEGIN
-    GROUPBOX        "Files without a length tag", -1, 5, 3, 252, 50
-    LTEXT           "Length (seconds):", -1, 12, 19, 100, 8
-    EDITTEXT        10, 116, 17, 44, 12, ES_NUMBER | ES_AUTOHSCROLL
-    LTEXT           "Fade (seconds):", -1, 12, 35, 100, 8
-    EDITTEXT        11, 116, 33, 44, 12, ES_NUMBER | ES_AUTOHSCROLL
-    GROUPBOX        "Playback", -1, 5, 58, 252, 42
-    AUTOCHECKBOX    "Play endlessly (ignore lengths)", 12, 12, 71, 238, 10
-    AUTOCHECKBOX    "Render ahead (quicker seeking; uses more CPU and memory)", 13, 12, 85, 238, 10
-    DEFPUSHBUTTON   "Apply", 1000, 207, 145, 50, 12
+    GROUPBOX        "Tracks", -1, 5, 3, 252, 98
+    AUTOCHECKBOX    "Skip silence at the start", 15, 12, 14, 118, 10
+    AUTOCHECKBOX    "Skip silence at the end", 22, 134, 14, 118, 10
+    LTEXT           "Silence before (ms):", -1, 12, 30, 80, 8
+    EDITTEXT        16, 94, 28, 32, 12, ES_NUMBER | ES_AUTOHSCROLL
+    LTEXT           "Silence after (ms):", -1, 134, 30, 80, 8
+    EDITTEXT        20, 216, 28, 32, 12, ES_NUMBER | ES_AUTOHSCROLL
+    LTEXT           "Loops (0 = as tagged):", -1, 12, 46, 200, 8
+    EDITTEXT        17, 216, 44, 32, 12, ES_NUMBER | ES_AUTOHSCROLL
+    LTEXT           "Fade length for loops (seconds, 0 = as tagged):", -1, 12, 60, 200, 8
+    EDITTEXT        19, 216, 58, 32, 12, ES_NUMBER | ES_AUTOHSCROLL
+    LTEXT           "One pass for long loops (minutes, 0 = off):", -1, 12, 74, 200, 8
+    EDITTEXT        18, 216, 72, 32, 12, ES_NUMBER | ES_AUTOHSCROLL
+    AUTOCHECKBOX    "Ignore length and fade tags", 21, 12, 87, 238, 10
+    GROUPBOX        "Playback", -1, 5, 104, 252, 49
+    LTEXT           "Default length (s):", -1, 12, 116, 80, 8
+    EDITTEXT        10, 94, 114, 32, 12, ES_NUMBER | ES_AUTOHSCROLL
+    LTEXT           "Default fade (s):", -1, 134, 116, 80, 8
+    EDITTEXT        11, 216, 114, 32, 12, ES_NUMBER | ES_AUTOHSCROLL
+    AUTOCHECKBOX    "Play endlessly (ignore lengths)", 12, 12, 129, 118, 10
+    LTEXT           "Fade curve exponent:", -1, 134, 131, 80, 8
+    EDITTEXT        14, 216, 129, 32, 12, ES_AUTOHSCROLL
+    AUTOCHECKBOX    "Render ahead (quicker seeking; uses more CPU and memory)", 13, 12, 141, 238, 10
+    DEFPUSHBUTTON   "Apply", 1000, 207, 157, 50, 12
 END

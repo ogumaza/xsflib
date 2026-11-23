@@ -20,7 +20,8 @@ inputs:
     description: The targets to build, separated by spaces
     required: true
   programs:
-    description: The programs whose --version must give "<program> X.Y.Z", separated by spaces (build/Release/<program>.exe)
+    description: >-
+      The programs whose --version must give "<program> X.Y.Z", separated by spaces (build/Release/<program>.exe)
     required: true
   files:
     description: The files to check for the version resource and to upload, separated by spaces

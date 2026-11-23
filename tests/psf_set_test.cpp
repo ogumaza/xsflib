@@ -214,7 +214,7 @@ std::vector<uint8_t> DriverBlockBytes(uint32_t version, std::optional<uint32_t> 
     return data;
 }
 
-// The memory of a set that holds only a driver block (DriverBlockBytes).
+// The memory of a set that contains only a driver block (DriverBlockBytes).
 std::vector<MemChunk> DriverBlock(uint32_t version, std::optional<uint32_t> mode, bool big_endian)
 {
     return {{kDriverAddress, DriverBlockBytes(version, mode, big_endian)}};

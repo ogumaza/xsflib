@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 
-// The length analysis of a rip tool's jobs, spread over threads (see rip.h): AnalyzeLengths and its settings.
+// The length analysis of the jobs of a rip tool, spread over threads (see rip.h): AnalyzeLengths and its settings.
+// SkipSilent then takes out the jobs that never sound.
 
 #pragma once
 
@@ -74,8 +75,9 @@ struct AnalysisSettings
 // Length analysis of each job, spread over `threads` threads. `analyze(job)` analyzes one job, sets its `timing` and
 // returns true, or returns false for a job that isn't analyzed. A job has a `label` and an optional `timing`. `analyze`
 // reports a failed analysis by returning true with `timing` left empty. AnalyzeLengths then prints a warning for the
-// job. `analyze` mustn't throw anything but std::bad_alloc. An analysis that runs out of memory stops them all and
-// throws. The costs in `settings` set the order in which the jobs start.
+// job. It prints one too for a job whose timing is at the limit (rip::Timing::at_limit), with the length that the
+// timing gives. `analyze` mustn't throw anything but std::bad_alloc. An analysis that runs out of memory stops them all
+// and throws. The costs in `settings` set the order in which the jobs start.
 template <typename Job, typename Analyze>
 void AnalyzeLengths(std::vector<Job>& jobs, unsigned threads, const Analyze& analyze,
                     const AnalysisSettings& settings = {})
@@ -107,6 +109,16 @@ void AnalyzeLengths(std::vector<Job>& jobs, unsigned threads, const Analyze& ana
                          jobs[i].label.c_str());
         }
 
+        if constexpr (requires { jobs[i].timing->at_limit; })
+        {
+            if (analyzed && jobs[i].timing && jobs[i].timing->at_limit)
+            {
+                const long long seconds = jobs[i].timing->length_ms / 1000;
+                std::fprintf(settings.stream, "warning: no loop or end found for %s; length set to %lld:%02lld\n",
+                             jobs[i].label.c_str(), seconds / 60, seconds % 60);
+            }
+        }
+
         const std::size_t n = ++done;
         if (n % settings.progress_every == 0 || n == jobs.size())
         {
@@ -123,6 +135,26 @@ void AnalyzeLengths(std::vector<Job>& jobs, unsigned threads, const Analyze& ana
     {
         throw std::runtime_error(settings.out_of_memory);
     }
+}
+
+// Takes the jobs whose analysis found that they never sound (rip::Timing::silent) out of `jobs`, in place. Prints
+// "skipped <label>: it makes no sound" to `stream` for each. Returns the number taken out. A job has a `label` and an
+// optional `timing`, as for AnalyzeLengths.
+template <typename Job>
+std::size_t SkipSilent(std::vector<Job>& jobs, std::FILE* stream = stderr)
+{
+    const auto silent = [stream](const Job& job)
+    {
+        if (!job.timing || !job.timing->silent)
+        {
+            return false;
+        }
+
+        std::fprintf(stream, "skipped %s: it makes no sound\n", job.label.c_str());
+
+        return true;
+    };
+    return std::erase_if(jobs, silent);
 }
 
 } // namespace xsflib::cli

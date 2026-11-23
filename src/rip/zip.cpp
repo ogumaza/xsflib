@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 // The reader of ZIP archives (see zip.h). The layout comes from PKWARE's APPNOTE.TXT: the end of central directory
-// record, the central directory's file headers and the local file headers, all little-endian.
+// record, the file headers of the central directory and the local file headers, all little-endian.
 
 #include "xsflib/rip/zip.h"
 
@@ -37,7 +37,7 @@ constexpr std::size_t kMaxCommentSize = 0xFFFF;
 constexpr uint16_t kStored = 0;
 constexpr uint16_t kDeflated = 8;
 
-// The bit of an entry's flags that marks it encrypted.
+// The bit in the flags of an entry that marks it encrypted.
 constexpr uint16_t kEncryptedFlag = 1;
 
 // No entry of a ROM set comes near this. It keeps a damaged size from asking for gigabytes.

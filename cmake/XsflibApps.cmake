@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: MIT
 
-# The parts of a program's build that the projects using xsflib share: the Windows version resource and UTF-8 code
-# page, the macOS droplet apps, a sequence converter's tests, the foobar2000 component, the XMPlay plugin, and the hook
-# for locally supplied tests. The functions are available to a project once it has added xsflib.
+# The parts of a program's build that the projects using xsflib share: the Windows version resource, UTF-8 code page
+# and large address space, the macOS droplet apps, the ad hoc signature of a macOS bundle, a sequence converter's
+# tests, the foobar2000 component, the XMPlay plugin, and the hook for locally supplied tests. The functions are
+# available to a project once it has added xsflib.
 
 # Gives `target` the version `VERSION`. The target's sources get the version as the string macro `DEFINE`, if given. On
 # Windows, the target also gets the version resource that Explorer shows in the file's properties, with DESCRIPTION,
@@ -54,6 +55,16 @@ function(xsflib_add_utf8_manifest target)
     endif()
 endfunction()
 
+# 32-bit Windows: makes the program `target` large-address-aware. A 32-bit program gets 2 GB of address space
+# unless it's large-address-aware. It then gets 4 GB on 64-bit Windows. Other builds get no option.
+#
+#   xsflib_large_address_aware(xyzrip)
+function(xsflib_large_address_aware target)
+    if (MSVC AND CMAKE_SIZEOF_VOID_P EQUAL 4)
+        target_link_options(${target} PRIVATE /LARGEADDRESSAWARE)
+    endif()
+endfunction()
+
 # macOS: writes the droplet script `output`: `text` with each @VAR@ replaced, followed by the handlers that the droplet
 # scripts share (templates/droplet_handlers.applescript). `text` comes from the file `source`. CMake runs again when
 # `source` or the handlers change.
@@ -64,8 +75,17 @@ function(xsflib_write_droplet_script output source text)
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${source} ${handlers})
 endfunction()
 
-# macOS: a droplet app for the command-line tool `tool`. Files dropped on the app in the Finder go to the tool. The
-# app is an AppleScript applet with the tool inside, in Contents/Resources. The app's Info.plist holds VERSION. The app
+# macOS: signs the bundle of `target` ad hoc after each build. The linker signs only the executable. The signature of
+# the bundle seals its Info.plist and resources too. An ad hoc signature names nobody. Other systems get no step.
+function(xsflib_sign_bundle target)
+    if (APPLE)
+        add_custom_command(TARGET ${target} POST_BUILD
+                           COMMAND codesign --force --sign - $<TARGET_BUNDLE_DIR:${target}> VERBATIM)
+    endif()
+endfunction()
+
+# macOS: a droplet app for the command-line tool `tool`. Files dropped on the app in the Finder go to the tool. The app
+# is an AppleScript applet with the tool inside, in Contents/Resources. The app's Info.plist contains VERSION. The app
 # is APP_NAME.app (by default, tool.app). The app's script is SCRIPT. By default, it's the rip and play tools' droplet
 # script with `tool` filled in. With HANDLERS, the app's script is SCRIPT with each @VAR@ replaced, followed by the
 # handlers that the droplet scripts share: showResults, lastPathComponent, lastLine and joinLines. RESOURCES are files
@@ -184,28 +204,101 @@ function(xsflib_add_version_test program)
     set_tests_properties(${arg_NAME} PROPERTIES PASS_REGULAR_EXPRESSION "^${program} ${version_pattern}[\r\n]*$")
 endfunction()
 
+# A test that the sequence converter `converter` rejects ARGUMENT, an option with a value out of its range, such as
+# `--port 16=1`. The test is <converter>_<option>_range, with the option's name after its dashes:
+# <converter>_port_range. It passes when the converter says "<ARGUMENT> is out of range". It gives the converter a
+# missing input with the extension EXTENSION. The converter never reads the input: the option fails first.
+#
+#   xsflib_add_range_test(xyz2midi ARGUMENT "--port 16=1" EXTENSION .xyz)
+function(xsflib_add_range_test converter)
+    cmake_parse_arguments(arg "" "ARGUMENT;EXTENSION" "" ${ARGN})
+    if (NOT arg_ARGUMENT MATCHES "^--([a-z0-9-]+) (.+)$")
+        message(FATAL_ERROR "xsflib_add_range_test: ARGUMENT is an option and its value, such as \"--port 16=1\"")
+    endif()
+
+    set(name ${converter}_${CMAKE_MATCH_1}_range)
+    separate_arguments(argument UNIX_COMMAND "${arg_ARGUMENT}")
+    string(REGEX REPLACE "([][.*+?^$()|\\])" "\\\\\\1" pattern "${arg_ARGUMENT}")
+    add_test(NAME ${name} COMMAND ${converter} ${argument} missing${arg_EXTENSION})
+    set_tests_properties(${name} PROPERTIES PASS_REGULAR_EXPRESSION "${pattern} is out of range")
+endfunction()
+
+# A test that the sequence converter `converter` rejects --var 32=1, past the player and global variables 0 to 31. The
+# test is <converter>_var_range (xsflib_add_range_test).
+#
+#   xsflib_add_var_range_test(xyz2midi EXTENSION .xyz)
+function(xsflib_add_var_range_test converter)
+    cmake_parse_arguments(arg "" "EXTENSION" "" ${ARGN})
+    xsflib_add_range_test(${converter} ARGUMENT "--var 32=1" EXTENSION ${arg_EXTENSION})
+endfunction()
+
 # The tests of the sequence converter `converter`. <converter>_version checks that the converter reports VERSION.
-# <converter>_var_range checks that the converter rejects --var 32=1, past the player and global variables 0 to 31. The
-# test program <converter>_test, from tests/<converter>_test.cpp and linked with LIBRARIES, converts and checks every
-# sequence of an archive. <converter>_archive runs it on the archive that the cache variable <CONVERTER>_TEST_ARCHIVE
-# names. EXTENSION is the archives' file extension.
+# xsflib_add_range_test adds the test of RANGE_ARGUMENT, by default `--var 32=1` (<converter>_var_range). The test
+# program <converter>_test, from SOURCES and linked with LIBRARIES, converts and checks every sequence of an archive.
+# SOURCES are paths from the project's root, by default tests/<converter>_test.cpp. <converter>_archive runs the program
+# on the archive that the cache variable <CONVERTER>_TEST_ARCHIVE names. ARCHIVE_DESCRIPTION describes that variable,
+# by default as a sound archive with the extension EXTENSION, the archives' file extension.
+#
+# With GENERATED_FILES and GENERATED_ARCHIVE, the converter also converts a small game that the test program writes. The
+# test <converter>_<name>_files runs `<converter>_test --<name> <folder>`, with GENERATED_FILES as <name>. The program
+# writes the game into the folder <name> of the current binary folder. The test sets up the fixture <converter>_<name>.
+# <converter>_<name>_archive converts the archive at the path GENERATED_ARCHIVE in that folder, such as test.abc. The
+# game has one sequence. ctest ignores the exit code of a test with a pass expression. The test therefore also fails
+# on a file that the converter can't read or a count of failures. A caller's other tests of the game require the
+# fixture.
 #
 #   xsflib_add_converter_tests(xyz2midi EXTENSION .xyz VERSION ${PROJECT_VERSION} LIBRARIES xyz2midi_core)
+#   xsflib_add_converter_tests(xyz2midi EXTENSION .xyz VERSION ${PROJECT_VERSION} LIBRARIES xyz2midi_core
+#                              GENERATED_FILES abc GENERATED_ARCHIVE test.abc)
+#   xsflib_add_converter_tests(xyz2midi EXTENSION .xyz VERSION ${PROJECT_VERSION} LIBRARIES xyz2midi_core
+#                              SOURCES tests/xyz2midi_test.cpp tests/helpers.cpp RANGE_ARGUMENT "--port 16=1"
+#                              ARCHIVE_DESCRIPTION "Sound archive or disc image for the conversion test")
 function(xsflib_add_converter_tests converter)
-    cmake_parse_arguments(arg "" "EXTENSION;VERSION" "LIBRARIES" ${ARGN})
+    cmake_parse_arguments(arg ""
+                          "EXTENSION;VERSION;GENERATED_FILES;GENERATED_ARCHIVE;RANGE_ARGUMENT;ARCHIVE_DESCRIPTION"
+                          "LIBRARIES;SOURCES" ${ARGN})
     string(TOUPPER ${converter} upper)
+    if (NOT arg_SOURCES)
+        set(arg_SOURCES tests/${converter}_test.cpp)
+    endif()
+    if (NOT arg_RANGE_ARGUMENT)
+        set(arg_RANGE_ARGUMENT "--var 32=1")
+    endif()
+    if (NOT arg_ARCHIVE_DESCRIPTION)
+        set(arg_ARCHIVE_DESCRIPTION "Sound archive (${arg_EXTENSION}) for the conversion test")
+    endif()
 
-    add_executable(${converter}_test ${PROJECT_SOURCE_DIR}/tests/${converter}_test.cpp)
+    list(TRANSFORM arg_SOURCES PREPEND ${PROJECT_SOURCE_DIR}/)
+    add_executable(${converter}_test ${arg_SOURCES})
     target_link_libraries(${converter}_test PRIVATE ${arg_LIBRARIES})
 
     xsflib_add_version_test(${converter} VERSION ${arg_VERSION})
+    xsflib_add_range_test(${converter} ARGUMENT "${arg_RANGE_ARGUMENT}" EXTENSION ${arg_EXTENSION})
 
-    add_test(NAME ${converter}_var_range COMMAND ${converter} --var 32=1 missing${arg_EXTENSION})
-    set_tests_properties(${converter}_var_range PROPERTIES PASS_REGULAR_EXPRESSION "--var 32=1 is out of range")
-
-    set(${upper}_TEST_ARCHIVE "" CACHE FILEPATH "Sound archive (${arg_EXTENSION}) for the conversion test")
+    set(${upper}_TEST_ARCHIVE "" CACHE FILEPATH "${arg_ARCHIVE_DESCRIPTION}")
     if (${upper}_TEST_ARCHIVE AND EXISTS "${${upper}_TEST_ARCHIVE}")
         add_test(NAME ${converter}_archive COMMAND ${converter}_test "${${upper}_TEST_ARCHIVE}")
+    endif()
+
+    if (arg_GENERATED_FILES OR arg_GENERATED_ARCHIVE)
+        if (NOT arg_GENERATED_FILES MATCHES "^[a-z0-9-]+$" OR NOT arg_GENERATED_ARCHIVE)
+            message(FATAL_ERROR "xsflib_add_converter_tests: GENERATED_FILES is the name of an option of the test "
+                                "program, such as abc, and GENERATED_ARCHIVE the archive's path in its folder")
+        endif()
+
+        set(generated ${converter}_${arg_GENERATED_FILES})
+        set(folder ${CMAKE_CURRENT_BINARY_DIR}/${arg_GENERATED_FILES})
+        get_filename_component(archive ${arg_GENERATED_ARCHIVE} NAME)
+        get_filename_component(archive_stem ${arg_GENERATED_ARCHIVE} NAME_WLE)
+        string(REGEX REPLACE "([][.*+?^$()|\\])" "\\\\\\1" archive_pattern "${archive}")
+        string(REGEX REPLACE "([][.*+?^$()|\\])" "\\\\\\1" stem_pattern "${archive_stem}")
+        set(converted "${archive_pattern}: 1 sequences -> .*${stem_pattern}_${converter}")
+        add_test(NAME ${generated}_files COMMAND ${converter}_test --${arg_GENERATED_FILES} ${folder})
+        add_test(NAME ${generated}_archive COMMAND ${converter} ${folder}/${arg_GENERATED_ARCHIVE})
+        set_tests_properties(${generated}_files PROPERTIES FIXTURES_SETUP ${generated})
+        set_tests_properties(${generated}_archive PROPERTIES FIXTURES_REQUIRED ${generated}
+                             PASS_REGULAR_EXPRESSION "${converted}"
+                             FAIL_REGULAR_EXPRESSION "can't read| [1-9][0-9]* failed")
     endif()
 endfunction()
 
@@ -299,9 +392,7 @@ function(xsflib_add_foobar2000_component name)
         # function, to another component's copy. The SDK's Xcode projects build with hidden symbols for that reason.
         # Here too, only the entry point is exported. Code that nothing uses is stripped.
         target_link_options(${name} PRIVATE -Wl,-exported_symbol,_foobar2000_get_interface -Wl,-dead_strip)
-        # The linker signs only the executable. Signing the bundle ad hoc seals its Info.plist too.
-        add_custom_command(TARGET ${name} POST_BUILD
-                           COMMAND codesign --force --sign - $<TARGET_BUNDLE_DIR:${name}> VERBATIM)
+        xsflib_sign_bundle(${name})
     else()
         # The shared.dll import library for this architecture.
         if (CMAKE_SIZEOF_VOID_P EQUAL 8)
@@ -329,7 +420,8 @@ endfunction()
 # The XMPlay input plugin `name`, built from SOURCES against the XMPlay plugin SDK in SDK and linked with LIBRARIES.
 # XMPlay is a 32-bit Windows program. The plugin is therefore a 32-bit DLL, built with clang-cl. XMPlay's plugins are
 # named xmp-*.dll, such as xmp-xyz.dll. OPTIONS are the compile options of the plugin's sources. The SDK's xmpin.def
-# exports XMPIN_GetInterface by name, and templates/xmplay_options.rc holds the options page of xsflib/xmplay/input.h.
+# exports XMPIN_GetInterface by name, and templates/xmplay_options.rc contains the options page of
+# xsflib/xmplay/input.h.
 #
 #   xsflib_add_xmplay_plugin(xmp-xyz SDK ${XMPLAY_SDK_DIR} SOURCES xmp_xyz.cpp LIBRARIES xyz_core)
 function(xsflib_add_xmplay_plugin name)
@@ -341,7 +433,8 @@ function(xsflib_add_xmplay_plugin name)
 
     foreach (file xmpin.h xmpfunc.h xmpin.def)
         if (NOT EXISTS ${arg_SDK}/${file})
-            message(FATAL_ERROR "XMPLAY_SDK_DIR (${arg_SDK}) has no ${file}: point it at the unpacked XMPlay plugin SDK")
+            message(FATAL_ERROR "XMPLAY_SDK_DIR (${arg_SDK}) has no ${file}: "
+                                "point it at the unpacked XMPlay plugin SDK")
         endif()
     endforeach()
 

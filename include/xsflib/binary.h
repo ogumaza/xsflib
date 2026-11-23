@@ -34,20 +34,20 @@ enum class BoundsMessage
     kFixed,       // ReaderOptions::fixed_message, without an offset
 };
 
-// How a Reader reports bad input. Messages are a program's output. The options select the wording that a program prints
-// and whether CString throws for an offset past the end of the data.
+// How a Reader reports bad input. Messages are part of the output of a program. The options select the wording that a
+// program prints and whether CString throws for an offset past the end of the data.
 struct ReaderOptions
 {
     BoundsMessage bounds_message = BoundsMessage::kOutOfBounds;
 
-    // CString throws when its offset lies past the end of the data. Without this, it returns an empty string.
+    // CString throws when its offset is past the end of the data. Without this, it returns an empty string.
     bool check_string_offset = false;
 
     // The message for BoundsMessage::kFixed. The text has to outlive the Reader.
     std::string_view fixed_message = {};
 };
 
-// Reads values from a byte span in the file's byte order. A read past the end throws FormatError.
+// Reads values from a byte span in the byte order of the file. A read past the end throws FormatError.
 class Reader
 {
 public:

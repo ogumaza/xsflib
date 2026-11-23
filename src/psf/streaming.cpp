@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 
-// The program of a format that holds each of a set's files once (see streaming.h). The file also holds the parts that
+// The program of a format that keeps each file of a set once (see streaming.h). The file also contains the parts that
 // the streaming program shares with the rest of xsflib::psf: the chunk reader and the chunk writers of both kinds of
-// program (chunks.h), the inflater of the container's decompressor (inflate.h), the writer of a PSF file in pieces, and
+// program (chunks.h), the inflater of the container decompressor (inflate.h), the writer of a PSF file in pieces, and
 // the fields of the descriptors and of the FILE chunks.
 
 #include "xsflib/psf/streaming.h"
@@ -47,17 +47,17 @@ constexpr std::size_t kScratchSize = 0x10000;
 // The size of the buffer that InflateWhole inflates into.
 constexpr std::size_t kInflateBufferSize = std::size_t{1} << 20;
 
-// A program's bytes in order, read a piece at a time.
+// The bytes of a program in order, read a piece at a time.
 class ProgramSource
 {
 public:
     virtual ~ProgramSource() = default;
 
-    // Reads up to `n` bytes into `dest` and sets `got` to how many it read. Fewer than `n` are read only at the
-    // program's end. Returns an error if the program can't be read.
+    // Reads up to `n` bytes into `dest` and sets `got` to how many it read. Fewer than `n` are read only at the end of
+    // the program. Returns an error if the program can't be read.
     virtual std::optional<std::string> Read(uint8_t* dest, std::size_t n, std::size_t& got) = 0;
 
-    // The most bytes the program can have left. A chunk's size can then be checked before its data is read.
+    // The most bytes the program can have left. The size of a chunk can then be checked before its data is read.
     virtual uint64_t MaxLeft() const = 0;
 };
 
@@ -88,8 +88,8 @@ private:
     std::size_t pos_ = 0;
 };
 
-// A PSF file's compressed program. The program is inflated as it's read. Then a chunk's data can go straight where it
-// belongs.
+// The compressed program of a PSF file. The program is inflated as it's read. Then the data of a chunk can go straight
+// where it belongs.
 class InflateSource final : public ProgramSource
 {
 public:
@@ -181,7 +181,7 @@ private:
     std::optional<std::string> error_; // once the stream has failed, every read gives its error
 };
 
-// The reads inside a chunk, where the program's end is an error.
+// The reads inside a chunk, where the end of the program is an error.
 class ChunkReader
 {
 public:
@@ -219,8 +219,8 @@ public:
         return std::nullopt;
     }
 
-    // Reads and drops the last `n` bytes of a chunk with a bad header. Returns `error`, or the read's error. A chunk
-    // that the program's end cuts short is then reported as truncated, whatever its header.
+    // Reads and drops the last `n` bytes of a chunk with a bad header. Returns `error`, or the error of the read. A
+    // chunk that the end of the program cuts short is then reported as truncated, whatever its header.
     std::string Reject(uint64_t n, const char* error)
     {
         return Skip(n).value_or(error);
@@ -258,8 +258,8 @@ std::optional<std::string> ReadMemChunk(ChunkReader& reader, uint32_t size, Prog
     return std::nullopt;
 }
 
-// Reads a FILE chunk of `size` bytes after its header into `out.files`: the path's length, the path, the padding to
-// four bytes, then the data.
+// Reads a FILE chunk of `size` bytes after its header into `out.files`: the length of the path, the path, the padding
+// to four bytes, then the data.
 std::optional<std::string> ReadFileChunk(ChunkReader& reader, uint32_t size, ProgramChunks& out)
 {
     if (size < 2)
@@ -371,7 +371,7 @@ std::optional<std::string> SplitChunks(ProgramSource& source, ProgramChunks& out
             return err;
         }
 
-        // The end. Any bytes left over are too few for a chunk's header.
+        // The end. Any bytes left over are too few for the header of a chunk.
         if (got < sizeof(header))
         {
             return std::nullopt;
@@ -388,7 +388,7 @@ std::optional<std::string> SplitChunks(ProgramSource& source, ProgramChunks& out
             return err;
         }
 
-        // The padding to a multiple of four bytes. The program's end may cut it short.
+        // The padding to a multiple of four bytes. The end of the program may cut it short.
         uint8_t padding[3];
         const std::size_t pad = ((size + 3) & ~3u) - size;
         if (auto err = source.Read(padding, pad, got))
@@ -528,7 +528,7 @@ std::optional<std::string> ReadPath(const std::vector<uint8_t>& data, std::size_
 }
 
 // Writes a PSF file whose program is `pieces`, one after another. The pieces are compressed as they come, straight into
-// the file's bytes. From the start, the file's bytes hold room for zlib's bound on the compressed size.
+// the bytes of the file. From the start, the bytes of the file have room for the zlib bound on the compressed size.
 std::vector<uint8_t> WritePsfPieces(uint8_t version, const std::vector<uint8_t>& reserved,
                                     const std::vector<std::span<const uint8_t>>& pieces, const Tags& tags)
 {

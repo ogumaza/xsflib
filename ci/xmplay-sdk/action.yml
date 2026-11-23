@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: MIT
 
 # Downloads the XMPlay plugin SDK from un4seen.com, checks its SHA-256 and unpacks it into xmp-sdk/ in the workspace. A
-# project's XMPlay plugin builds against it. The SDK states no licence, so it isn't stored in xsflib or in the projects
-# that use it. un4seen.com keeps one copy of the SDK, xmp-sdk.zip, and replaces that file in place when the SDK changes.
-# The SHA-256 check then fails until the pin is updated: download the new file, check that the plugins still build, and
-# change the pin in the script below. A project that requires another copy passes its SHA-256 as an input. An empty
-# input takes the pin. The action runs on Windows runners. A workflow uses the action by its path in the project's
+# project's XMPlay plugin builds against it. The SDK states no licence. It therefore isn't stored in xsflib or in the
+# projects that use it. un4seen.com keeps one copy of the SDK, xmp-sdk.zip, and replaces that file in place when the SDK
+# changes. The SHA-256 check then fails until the pin is updated: download the new file, check that the plugins still
+# build, and change the pin in the script below. A project that requires another copy passes its SHA-256 as an input. An
+# empty input takes the pin. The action runs on Windows runners. A workflow uses the action by its path in the project's
 # checkout:
 # uses: ./externals/xsflib/ci/xmplay-sdk
 name: XMPlay plugin SDK

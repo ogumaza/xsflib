@@ -87,6 +87,23 @@ void TestNamesDifferInMoreThanCase()
     XSFLIB_CHECK(second_mini == "0001 se_2.minixyz");
 }
 
+// A numbered mini keeps its title as it is, spaces and punctuation included. The number has the digits that the caller
+// asks for, or more. A name that differs from an earlier one only in case gets a suffix.
+void TestNumberedMini()
+{
+    FileNames names(".xyzlib", ".minixyz");
+
+    const std::string first = names.NumberedMini(1, 2, "Title Screen, Act 1");
+    const std::string wide = names.NumberedMini(100, 2, "Caf\xc3\xa9");
+    const std::string padded = names.NumberedMini(7, 3, "Song 7");
+    const std::string again = names.NumberedMini(1, 2, "title screen, act 1");
+
+    XSFLIB_CHECK(first == "01 Title Screen, Act 1.minixyz");
+    XSFLIB_CHECK(wide == "100 Caf\xc3\xa9.minixyz");
+    XSFLIB_CHECK(padded == "007 Song 7.minixyz");
+    XSFLIB_CHECK(again == "01 title screen, act 1_2.minixyz");
+}
+
 // Writes `data` to `path`, as a rip writes a library.
 void WriteBytes(const std::filesystem::path& path, const std::vector<uint8_t>& data)
 {
@@ -246,6 +263,7 @@ int main()
         TestUtf8Names();
         TestReservedNames();
         TestNamesDifferInMoreThanCase();
+        TestNumberedMini();
         TestLibraryInFolder();
         TestLibrariesOfThreeRips();
         TestLibraryInTakenName();

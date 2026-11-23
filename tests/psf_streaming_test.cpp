@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
-// Tests of the program of a format that holds each of a set's files once (streaming.h), and of loading a set of such a
-// format (set.h).
+// Tests of the program of a format that keeps each of a set's files once (streaming.h), and of loading a set of such
+// a format (set.h).
 
 #include <cstddef>
 #include <cstdint>

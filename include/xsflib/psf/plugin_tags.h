@@ -46,7 +46,7 @@ inline std::string_view TagFromField(std::string_view field)
 }
 
 // Whether a plugin leaves the tag `name` out of the metadata: a PSF tag that isn't metadata (IsSystemTag), or one of
-// `playback_tags`, the format's tags that set how a file plays (the traits' kPlaybackTags).
+// `playback_tags`, the tags of the format that set how a file plays (kPlaybackTags in the traits).
 template <typename PlaybackTags>
 bool IsHiddenTag(std::string_view name, const PlaybackTags& playback_tags)
 {

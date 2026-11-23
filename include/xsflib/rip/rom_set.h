@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 
-// The ROM sets of arcade boards. The user gives a set as a ZIP archive or as a folder of its chips. A game's chips are
-// found by their SHA-1 and size, whatever the files are called, and put together into the image that the board's CPU
-// sees.
+// The ROM sets of arcade boards. The user gives a set as a ZIP archive or as a folder of its chips. The chips of a game
+// are found by their SHA-1 and size, whatever the files are called, and put together into the image that the CPU of the
+// board reads.
 
 #pragma once
 
@@ -26,16 +26,16 @@ struct SetFile
     std::vector<uint8_t> data;
 };
 
-// One chip of a game's ROM set.
+// One chip of the ROM set of a game.
 struct RomChip
 {
-    std::string sha1;          // Of the chip as the set holds it, in lower-case hex.
+    std::string sha1;          // Of the chip as the set contains it, in lower-case hex.
     uint32_t size = 0;         // In bytes.
     uint32_t offset = 0;       // Where its first byte goes in the image.
     bool byte_swapped = false; // Each pair of bytes is stored in reverse.
 };
 
-// A game that a set may hold: its name in messages, and its chips. A game with no chips never matches.
+// A game that a set may contain: its name in messages, and its chips. A game with no chips never matches.
 struct RomSetGame
 {
     std::string_view name;
@@ -67,8 +67,8 @@ struct RomSetImage
 RomSetImage BuildRomSetImage(std::span<const RomSetGame> games, const std::vector<SetFile>& files);
 
 // The one file among `files` whose name ends in one of `extensions`, such as ".xyz", in any case of ASCII letters.
-// Returns null when no file's name does, or more than one's does. An archive that holds no game's chips may hold an
-// image in another form, such as a cartridge's.
+// Returns null when no file name ends in one of them, or more than one does. An archive that contains the chips of no
+// game may contain an image in another form, such as a cartridge image.
 SetFile* OnlyFileWithExtension(std::vector<SetFile>& files, std::span<const std::string_view> extensions);
 
 } // namespace xsflib::rip

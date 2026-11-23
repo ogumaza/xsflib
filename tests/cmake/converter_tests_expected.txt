@@ -1,0 +1,42 @@
+xyz2midi_version
+  command: <bin>/xyz2midi --version
+  PASS_REGULAR_EXPRESSION: ^xyz2midi 1\.2\.3[\r\n]*$
+xyz2midi_var_range
+  command: <bin>/xyz2midi --var 32=1 missing.xyz
+  PASS_REGULAR_EXPRESSION: --var 32=1 is out of range
+xyz2midi_archive
+  command: <bin>/xyz2midi_test <src>/converter_tests_test.cmake
+abc2midi_version
+  command: <bin>/abc2midi --version
+  PASS_REGULAR_EXPRESSION: ^abc2midi 1\.2\.3[\r\n]*$
+abc2midi_var_range
+  command: <bin>/abc2midi --var 32=1 missing.abc
+  PASS_REGULAR_EXPRESSION: --var 32=1 is out of range
+abc2midi_abc_files
+  command: <bin>/abc2midi_test --abc <bin>/abc
+  FIXTURES_SETUP: abc2midi_abc
+abc2midi_abc_archive
+  command: <bin>/abc2midi <bin>/abc/archive/test.abc
+  FAIL_REGULAR_EXPRESSION: can't read| [1-9][0-9]* failed
+  FIXTURES_REQUIRED: abc2midi_abc
+  PASS_REGULAR_EXPRESSION: test\.abc: 1 sequences -> .*test_abc2midi
+def2midi_version
+  command: <bin>/def2midi --version
+  PASS_REGULAR_EXPRESSION: ^def2midi 1\.2\.3[\r\n]*$
+def2midi_port_range
+  command: <bin>/def2midi --port 16=1 missing.def
+  PASS_REGULAR_EXPRESSION: --port 16=1 is out of range
+def2midi_archive
+  command: <bin>/def2midi_test <src>/converter_tests_test.cmake
+ghi2midi_var_range
+  command: <bin>/ghi2midi --var 32=1 missing.ghi
+  PASS_REGULAR_EXPRESSION: --var 32=1 is out of range
+ghi2midi_tempo_range
+  command: <bin>/ghi2midi --tempo 2.5 missing.ghi
+  PASS_REGULAR_EXPRESSION: --tempo 2\.5 is out of range
+xyz2midi_test sources: tests/xyz2midi_test.cpp
+abc2midi_test sources: tests/abc2midi_test.cpp
+def2midi_test sources: tests/def2midi_test.cpp;tests/helpers.cpp
+XYZ2MIDI_TEST_ARCHIVE: Sound archive (.xyz) for the conversion test
+ABC2MIDI_TEST_ARCHIVE: Sound archive (.abc) for the conversion test
+DEF2MIDI_TEST_ARCHIVE: Sound archive or disc image for the conversion test

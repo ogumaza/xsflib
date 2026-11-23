@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 // Big- and little-endian loads and stores on byte buffers. They give the same values on any host. The appends add
-// little-endian values to the end of a byte vector.
+// big- or little-endian values to the end of a byte vector.
 
 #pragma once
 
@@ -81,6 +81,18 @@ inline void StoreLe64(uint8_t* p, uint64_t value)
 {
     StoreLe32(p, static_cast<uint32_t>(value));
     StoreLe32(p + 4, static_cast<uint32_t>(value >> 32));
+}
+
+inline void AppendBe16(std::vector<uint8_t>& out, uint16_t value)
+{
+    out.push_back(static_cast<uint8_t>(value >> 8));
+    out.push_back(static_cast<uint8_t>(value));
+}
+
+inline void AppendBe32(std::vector<uint8_t>& out, uint32_t value)
+{
+    AppendBe16(out, static_cast<uint16_t>(value >> 16));
+    AppendBe16(out, static_cast<uint16_t>(value));
 }
 
 inline void AppendLe16(std::vector<uint8_t>& out, uint16_t value)

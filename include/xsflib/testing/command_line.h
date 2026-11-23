@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 
-// A command line for a test that calls a function that takes the arguments of a program's main, such as a tool's run.
+// A command line for a test that calls a function that takes the arguments of the main function of a program, such as
+// the run of a tool.
 
 #pragma once
 
@@ -10,8 +11,8 @@
 namespace xsflib::testing
 {
 
-// The arguments `argc` and `argv` of a program's main, made from strings. argv[0] is the program's name. argv[argc] is
-// null. argv points into the command line. The command line has to outlive every use of argv.
+// The arguments `argc` and `argv` of the main function of a program, made from strings. argv[0] is the name of the
+// program. argv[argc] is null. argv points into the command line. The command line has to outlive every use of argv.
 class CommandLine
 {
 public:

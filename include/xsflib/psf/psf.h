@@ -3,8 +3,8 @@
 // The PSF container that every xSF format uses: the header, the reserved area, the program compressed with zlib, and
 // the tags. Each format defines its version byte, its reserved area and the chunks of its program.
 //
-// xsflib::psf_container holds everything here that requires no zlib. A reader with a decompressor of its own links only
-// that. xsflib::psf adds zlib: InflateProgram, the ParsePsf that uses it, WritePsf, and streaming.h.
+// xsflib::psf_container contains everything here that requires no zlib. A reader with a decompressor of its own links
+// only that. xsflib::psf adds zlib: InflateProgram, the ParsePsf that uses it, WritePsf, and streaming.h.
 
 #pragma once
 
@@ -27,13 +27,13 @@ namespace xsflib::psf
 constexpr long long kMaxTimeField = 1'000'000'000; // hours or minutes
 constexpr double kMaxTimeMs = 1e13;                // about 317 years
 
-// Limits on a set: _lib nesting, files in a set, and the size of one file's program. They stop a malformed set from
-// making the loader recurse, load or inflate without end.
+// Limits on a set: _lib nesting, files in a set, and the size of the program of one file. They stop a malformed set
+// from making the loader recurse, load or inflate without end.
 constexpr int kMaxLibDepth = 10;
 constexpr std::size_t kMaxSetFiles = 64;
 constexpr std::size_t kMaxProgramSize = std::size_t{1} << 30;
 
-// Tags from a PSF file's [TAG] section. Names are lower-cased. Multi-line values are joined with '\n'.
+// Tags from the [TAG] section of a PSF file. Names are lower-cased. Multi-line values are joined with '\n'.
 using Tags = std::map<std::string, std::string>;
 
 // One parsed PSF file.
@@ -46,7 +46,7 @@ struct PsfFile
     std::size_t compressed_size = 0; // the program's size in the file
 };
 
-// Checks and decompresses a program: its compressed bytes and the header's CRC-32 in, the program out. Returns the
+// Checks and decompresses a program: its compressed bytes and the CRC-32 of the header in, the program out. Returns the
 // error, or nothing.
 using Decompressor = std::function<std::optional<std::string>(const uint8_t* data, std::size_t size, uint32_t crc,
                                                               std::vector<uint8_t>& program)>;
@@ -62,7 +62,7 @@ struct ParseOptions
     // version passes. The caller then checks it.
     std::optional<uint8_t> version;
 
-    // The errors for a file without the signature, with another version, or shorter than its header says.
+    // The errors for a file without the signature, with another version, or shorter than its header gives.
     std::string not_psf = "not a PSF file";
     std::string wrong_version = "wrong PSF version";
     std::string truncated = "truncated PSF file";
@@ -78,7 +78,7 @@ std::optional<std::string> ParsePsf(const std::vector<uint8_t>& data, PsfFile& o
 // checked. In xsflib::psf.
 std::optional<std::string> ParsePsf(const std::vector<uint8_t>& data, PsfFile& out, bool with_program = true);
 
-// zlib's decompressor: checks the program against the CRC-32, then inflates it to at most kMaxProgramSize bytes. In
+// The zlib decompressor: checks the program against the CRC-32, then inflates it to at most kMaxProgramSize bytes. In
 // xsflib::psf.
 std::optional<std::string> InflateProgram(const uint8_t* data, std::size_t size, uint32_t crc,
                                           std::vector<uint8_t>& program);
@@ -90,8 +90,8 @@ std::optional<std::size_t> TagAreaOffset(const std::vector<uint8_t>& data);
 // all with the same name. Empty when there are no tags.
 std::string FormatTagArea(const Tags& tags);
 
-// Calls `f` with each line of a tag's value: the text before each '\n', and the text after the last. A tag area has a
-// line for each of them (FormatTagArea).
+// Calls `f` with each line of the value of a tag: the text before each '\n', and the text after the last. A tag area
+// has a line for each of them (FormatTagArea).
 template <typename F>
 void ForEachTagLine(std::string_view value, const F& f)
 {
@@ -118,7 +118,7 @@ Tags ParseTags(const char* text, std::size_t size);
 std::vector<uint8_t> WritePsf(uint8_t version, const std::vector<uint8_t>& reserved,
                               const std::vector<uint8_t>& program, const Tags& tags);
 
-// Numbers read from the start of a tag's value (xsflib's text.h).
+// Numbers read from the start of the value of a tag (xsflib/text.h).
 using xsflib::DecimalNumber;
 using xsflib::ReadDecimal;
 
@@ -133,15 +133,19 @@ std::string FormatTime(long long ms);
 // or malformed.
 long long TagTimeMs(const Tags& tags, const std::string& name);
 
-// The volume tag's factor, or 1.0 without one.
+// The factor of the volume tag, or 1.0 without one.
 double TagVolume(const Tags& tags);
 
-// Whether `name` is one of the PSF tags that aren't metadata: the libraries (_lib, _lib2 and on), length, fade, volume
-// and utf8.
+// Parses a tag that contains a ratio, such as a tempo or a pitch: a number that ParsePlainDecimal reads, from `min` to
+// `max`. Returns nullopt for anything else.
+std::optional<float> ParseRatio(std::string_view text, float min, float max);
+
+// Whether `name` is one of the PSF tags that aren't metadata: the libraries (_lib, _lib2 and on), length, fade,
+// loop_start, loop_length, volume and utf8.
 bool IsSystemTag(std::string_view name);
 
-// The sequence variables that a format's variables tag (such as xyz_var) sets before a sequence starts, by number: 0 to
-// 15 are the sound's player variables, and 16 to 31 the global ones.
+// The sequence variables that the variables tag of a format (such as xyz_var) sets before a sequence starts, by number:
+// 0 to 15 are the player variables of the sound, and 16 to 31 the global ones.
 using Variables = std::map<int, int16_t>;
 
 // Parses a variables tag: one or more assignments "N=V", separated by commas or white space, line breaks included. N is
@@ -164,7 +168,7 @@ bool ReadWholeFile(const std::string& path, std::vector<uint8_t>& data);
 // strings.
 std::string DirectoryOf(const std::string& path, std::string_view separators);
 
-// Hex for messages (xsflib's text.h).
+// Hex for messages (xsflib/text.h).
 using xsflib::Hex;
 
 // Appends `x` to `v` as a little-endian word.

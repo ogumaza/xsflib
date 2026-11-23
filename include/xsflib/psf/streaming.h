@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT
 
-// The program of a format that holds each of a set's files once. The program is built from pieces. Some pieces are the
-// files themselves. The pieces are compressed as they come. A PSF file's program is read straight into its chunks, and
-// inflated as it's read. A large file is then never held twice. The chunks are FILE and SND chunks, laid out as in
-// program.h. A path in a FILE chunk or in a descriptor is a 16-bit length and the path's bytes.
+// The program of a format that keeps each file of a set once. The program is built from pieces. Some pieces are the
+// files themselves. The pieces are compressed as they come. The program of a PSF file is read straight into its chunks,
+// and inflated as it's read. A large file is then never in memory twice. The chunks are FILE and SND chunks, laid out
+// as in program.h. A path in a FILE chunk or in a descriptor is a 16-bit length and the bytes of the path.
 
 #pragma once
 
@@ -34,21 +34,22 @@ public:
     void AddSound(uint32_t sound_id);
 
     // Selects several sounds that play together (a `SND ` chunk with a list), in the order in which a player starts
-    // them. A list of one sound gives AddSound's chunk. Throws std::invalid_argument for an empty list.
+    // them. A list of one sound gives the chunk of AddSound. Throws std::invalid_argument for an empty list.
     void AddSounds(std::span<const uint32_t> sound_ids);
 
-    // The program's pieces, in order.
+    // The pieces of the program, in order.
     std::vector<std::span<const uint8_t>> Pieces() const;
 
     // The whole program.
     std::vector<uint8_t> Data() const;
 
-    // A PSF file holding the program: the bytes that WritePsf makes of Data(). The difference is that this compresses
-    // the pieces as they come. The files that the program refers to aren't copied into a whole program first.
+    // A PSF file that contains the program: the bytes that WritePsf makes of Data(). The difference is that this
+    // compresses the pieces as they come. The files that the program refers to aren't copied into a whole program
+    // first.
     std::vector<uint8_t> WritePsf(uint8_t version, const std::vector<uint8_t>& reserved, const Tags& tags) const;
 
 private:
-    // Bytes the builder holds (chunk headers, paths, padding and the files AddFile copies), or bytes it refers to.
+    // Bytes the builder keeps (chunk headers, paths, padding and the files AddFile copies), or bytes it refers to.
     struct Piece
     {
         std::vector<uint8_t> held;
@@ -61,13 +62,14 @@ private:
 };
 
 // Writes a PSF file whose program is `pieces`, one after another. The pieces are compressed as they come, straight into
-// the file's bytes. The bytes are those of WritePsf for the pieces joined. Throws std::runtime_error if zlib fails.
+// the bytes of the file. The bytes are those of WritePsf for the pieces joined. Throws std::runtime_error if zlib
+// fails.
 std::vector<uint8_t> WritePsfPieces(uint8_t version, const std::vector<uint8_t>& reserved,
                                     const std::vector<std::span<const uint8_t>>& pieces, const Tags& tags);
 
-// Reads a PSF file's program straight into its FILE and SND chunks: ParsePsf followed by ParseStreamingProgram, but
-// without holding the decompressed program. A FILE chunk's data is inflated into its vector with no copy of the whole
-// program. Other chunks are skipped.
+// Reads the program of a PSF file straight into its FILE and SND chunks: ParsePsf followed by ParseStreamingProgram,
+// but without keeping the decompressed program. The data of a FILE chunk is inflated into its vector with no copy of
+// the whole program. Other chunks are skipped.
 std::optional<std::string> ParsePsfChunks(const std::vector<uint8_t>& data, ProgramChunks& out);
 
 // Splits a decompressed program into chunks as ParsePsfChunks does: FILE and SND chunks, with others skipped.

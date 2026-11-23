@@ -1,40 +1,45 @@
 // SPDX-License-Identifier: MIT
 
-// A foobar2000 input component: a template on each format's traits. PSF tags are shown as metadata (game as album, year
-// as date). Length and fade come from the tags, or from the defaults in Advanced preferences > Decoding > the format's
-// decoder. The tags can be edited.
+// A foobar2000 input component: a template on the traits of each format. PSF tags are shown as metadata (game as album,
+// year as date). Length and fade come from the tags, or from the defaults in Advanced preferences > Decoding > the
+// decoder of the format. The curve of the fade and the settings of xsflib/player/settings.h come from there too: the
+// silence at the start, the silences before and after a track, the passes and the fade of a loop, and whether the tags
+// count. The tags can be edited.
 //
-// The format's player does the emulation. While playing, the component renders ahead on a worker thread and buffers the
-// audio (see xsflib/player/render_ahead.h). At the start and after a seek, playback waits until three seconds are
-// buffered, or until the track ends. Seeks well within the buffer are instant. Seeks further ahead wait for rendering
-// to reach the target. A player with snapshots takes them every few seconds on tracks longer than the buffer. Seeking
-// back before the buffered audio then restores the latest snapshot before the target and renders from there. Without
-// snapshots, such a seek renders from the start of the track. With rendering ahead turned off, decode_run renders each
-// block itself. A player with snapshots then takes them on every track.
+// The player of the format runs the emulation. While playing, the component renders ahead on a worker thread and
+// buffers the audio (see xsflib/player/render_ahead.h). At the start and after a seek, playback waits until three
+// seconds are buffered, or until the track ends. Seeks well within the buffer are instant. Seeks further ahead wait for
+// rendering to reach the target. A player with snapshots takes them every few seconds on tracks longer than the buffer.
+// Seeking back before the buffered audio then restores the latest snapshot before the target and renders from there.
+// Without snapshots, such a seek renders from the start of the track. With rendering ahead turned off, decode_run
+// renders each block itself. A player with snapshots then takes them on every track.
 //
-// A format's component defines its traits, then a Settings<Traits> and an input factory for Input<Traits>, in that
-// order. The component declares its file type and version with the SDK's macros. The traits provide:
+// The component of a format defines its traits, then a Settings<Traits> and an input factory for Input<Traits>, in that
+// order. The component declares its file type and version with the macros of the SDK. The traits provide:
 //
-//   using Player            the format's player (see xsflib/player/playback.h)
-//   using Set               the set that the format's loader assembles and Player::Load takes
-//   static LoadSet          (path, reader, set, separators) -> std::optional<std::string>, the loader's error
-//   kName                   the format's name ("xyz"), in messages and the codec field
-//   kDecoderName            the input's name and the settings branch's name ("xyz decoder")
+//   using Player            the player of the format (see xsflib/player/playback.h)
+//   using Set               the set that the loader of the format assembles and Player::Load takes
+//   static LoadSet          (path, reader, set, separators) -> std::optional<std::string>, the error of the loader
+//   kName                   the name of the format ("xyz"), in messages and the codec field
+//   kDecoderName            the name of the input and of the branch of its settings ("xyz decoder")
 //   kExtensions             the extensions that play, without dots
-//   kPsfVersion             the format's PSF version byte
+//   kPsfVersion             the PSF version byte of the format
 //   kMaxFileSize            the largest file the component reads into memory
-//   kPlaybackTags           the format's tags that set how a file plays, such as a sequence's variables: a std::array
-//                           of names, or an empty one. They aren't metadata. foobar2000 doesn't show them, and editing
-//                           the tags keeps them as they are
-//   kInputGuid, kBranchGuid, kLengthGuid, kFadeGuid, kEndlessGuid, kRenderAheadGuid
+//   kPlaybackTags           the tags of the format that set how a file plays, such as the variables of a sequence: a
+//                           std::array of names, or an empty one. They aren't metadata. foobar2000 doesn't show them,
+//                           and editing the tags keeps them as they are
+//   kInputGuid, kBranchGuid, kLengthGuid, kFadeGuid, kFadeExponentGuid, kEndlessGuid, kRenderAheadGuid,
+//   kSkipSilenceGuid, kStartSilenceGuid, kLoopsGuid, kLongLoopGuid, kLoopFadeGuid, kEndSilenceGuid, kIgnoreTagsGuid,
+//   kSkipEndGuid
 //
 // The XMPlay template (xsflib/xmplay/input.h) takes the same traits except kDecoderName and the GUIDs. A format with
 // both plugins can define the shared traits in one struct. Both sets of traits derive from that struct. The struct can
-// hold the XMPlay template's kVersion and kAbout too. The component can then pass them to DECLARE_COMPONENT_VERSION as
-// its version and about text.
+// contain kVersion and kAbout of the XMPlay template too. The component can then pass them to DECLARE_COMPONENT_VERSION
+// as its version and about text.
 //
-// A player whose rate depends on the set (xsflib/player/playback.h) has no rate to show before it starts: reading a
-// file's info doesn't load its libraries. foobar2000 gets the rate from the decoder's dynamic info and from each chunk.
+// A player whose rate depends on the set (xsflib/player/playback.h) has no rate to show before it starts: reading the
+// info of a file doesn't load its libraries. foobar2000 gets the rate from the dynamic info of the decoder and from
+// each chunk.
 
 #pragma once
 
@@ -49,19 +54,20 @@
 #include <utility>
 #include <vector>
 
-#include <SDK/foobar2000.h>
-
 #include "xsflib/ascii.h"
 #include "xsflib/player/playback.h"
 #include "xsflib/player/render_ahead.h"
+#include "xsflib/player/settings.h"
 #include "xsflib/psf/plugin_tags.h"
 #include "xsflib/psf/psf.h"
+#include "xsflib/text.h"
+#include <SDK/foobar2000.h>
 
 namespace xsflib::foobar2000
 {
 
-// Advanced preferences entries, under Decoding > the format's decoder. A component defines one Settings object before
-// its input factory.
+// Advanced preferences entries, under Decoding > the decoder of the format. A component defines one Settings object
+// before its input factory.
 template <typename Traits>
 class Settings
 {
@@ -76,7 +82,7 @@ public:
     Settings(const Settings&) = delete;
     Settings& operator=(const Settings&) = delete;
 
-    // The component's Settings object.
+    // The Settings object of the component.
     static Settings& Get()
     {
         return *instance_;
@@ -95,15 +101,49 @@ public:
                                             Traits::kFadeGuid,
                                             Traits::kBranchGuid,
                                             1,
-                                            Options::kDefaultFadeMs / 1000,
+                                            player::kDefaultFadeSeconds,
                                             0,
                                             3600};
+    advconfig_string_factory fade_exponent_{"Fade curve exponent (1 = linear, 2 = square)", Traits::kFadeExponentGuid,
+                                            Traits::kBranchGuid, 1.5, "2"};
     advconfig_checkbox_factory endless_{"Play endlessly (ignore lengths during playback only)", Traits::kEndlessGuid,
                                         Traits::kBranchGuid, 2, false};
     advconfig_checkbox_factory render_ahead_{"Render ahead during playback (quicker seeking; uses more CPU and memory)",
                                              Traits::kRenderAheadGuid, Traits::kBranchGuid, 3, true};
 
+    // The settings of xsflib/player/settings.h, with their defaults.
+    advconfig_checkbox_factory skip_silence_{"Skip silence at the start", Traits::kSkipSilenceGuid, Traits::kBranchGuid,
+                                             4, kTrack.skip_lead};
+    advconfig_integer_factory start_silence_{
+        "Silence before a track (ms)", Traits::kStartSilenceGuid, Traits::kBranchGuid, 5, kTrack.start_silence_ms, 0,
+        player::kMaxSilenceMs};
+    advconfig_integer_factory loops_{
+        "Loops (0 = as tagged)", Traits::kLoopsGuid, Traits::kBranchGuid, 6, kTrack.loops, 0, player::kMaxLoops};
+    advconfig_integer_factory long_loop_{"One pass for long loops (minutes, 0 = off)",
+                                         Traits::kLongLoopGuid,
+                                         Traits::kBranchGuid,
+                                         7,
+                                         kTrack.long_loop_minutes,
+                                         0,
+                                         player::kMaxLongLoopMinutes};
+    advconfig_integer_factory loop_fade_{"Fade length for loops (seconds, 0 = as tagged)",
+                                         Traits::kLoopFadeGuid,
+                                         Traits::kBranchGuid,
+                                         8,
+                                         kTrack.loop_fade_seconds,
+                                         0,
+                                         player::kMaxLoopFadeSeconds};
+    advconfig_integer_factory end_silence_{
+        "Silence after a track (ms)", Traits::kEndSilenceGuid, Traits::kBranchGuid, 9, kTrack.end_silence_ms, 0,
+        player::kMaxSilenceMs};
+    advconfig_checkbox_factory ignore_tags_{"Ignore length and fade tags", Traits::kIgnoreTagsGuid, Traits::kBranchGuid,
+                                            10, kTrack.ignore_tags};
+    advconfig_checkbox_factory skip_end_{"Skip silence at the end", Traits::kSkipEndGuid, Traits::kBranchGuid, 11,
+                                         kTrack.skip_end};
+
 private:
+    static constexpr player::TrackSettings kTrack{};
+
     inline static Settings* instance_ = nullptr;
 };
 
@@ -126,7 +166,7 @@ inline pfc::string8 TagText(const std::string& value, bool utf8)
 
 } // namespace detail
 
-// foobar2000's input for the format's files: their info, decoding and seeking, and the editing of their tags.
+// The foobar2000 input for the files of the format: their info, decoding and seeking, and the editing of their tags.
 template <typename Traits>
 class Input : public input_stubs
 {
@@ -185,8 +225,7 @@ public:
             p_info.set_replaygain(rg);
         }
 
-        const player::TrackLength length = GetLength();
-        p_info.set_length(static_cast<double>(length.play_ms + length.fade_ms) / 1000.0);
+        p_info.set_length(Duration());
         if constexpr (Playback::kSampleRate != 0)
         {
             p_info.info_set_int("samplerate", Playback::kSampleRate);
@@ -213,7 +252,7 @@ public:
         ahead_.reset();
         playback_.reset();
 
-        // The file and its libraries, read through foobar2000's file system.
+        // The file and its libraries, read through the file system of foobar2000.
         const psf::FileReader reader = [&](const std::string& path, std::vector<uint8_t>& out) -> bool
         {
             if (path == path_)
@@ -239,8 +278,8 @@ public:
             }
         };
 
-        // A file in an archive has a path like unpack://zip|<length>|<the archive's path>|<its path in the archive>.
-        // Its libraries are therefore also found after the last |.
+        // A file in an archive has a path like unpack://zip|<length>|<the path of the archive>|<its path in the
+        // archive>. Its libraries are therefore also found after the last |.
         const bool in_archive = std::string_view(path_).starts_with("unpack://");
         typename Traits::Set set;
         if (auto err = Traits::LoadSet(path_, reader, set, in_archive ? "/\\|" : "/\\"))
@@ -336,7 +375,7 @@ public:
 
     bool decode_get_dynamic_info([[maybe_unused]] file_info& p_out, [[maybe_unused]] double& p_timestamp_delta)
     {
-        // A rate that depends on the set isn't in the file's info.
+        // A rate that depends on the set isn't in the info of the file.
         if constexpr (Playback::kSampleRate == 0)
         {
             if (!set_rate_.reported)
@@ -478,14 +517,14 @@ private:
     }
 
     // Whether foobar2000 leaves the tag `name` out of the metadata: a PSF tag that isn't metadata, or one of the
-    // format's playback tags. Editing the tags leaves these unchanged. A sequence that waits for its variables would go
-    // silent if removing the tags dropped them.
+    // playback tags of the format. Editing the tags leaves these unchanged. A sequence that waits for its variables
+    // would go silent if removing the tags dropped them.
     static bool IsHiddenTag(std::string_view name)
     {
         return psf::IsHiddenTag(name, Traits::kPlaybackTags);
     }
 
-    // The file's tags that IsHiddenTag names.
+    // The tags of the file that IsHiddenTag names.
     psf::Tags HiddenTags() const
     {
         psf::Tags tags;
@@ -517,20 +556,37 @@ private:
         }
     }
 
-    // The length and fade that Advanced preferences give files without a length tag.
+    // The options that Advanced preferences give: the length and fade of files without a length tag, the fade curve,
+    // and the settings of xsflib/player/settings.h. An exponent that isn't a plain decimal number gives the default.
+    // Playback clamps one out of range.
     static Options DefaultOptions()
     {
+        Settings<Traits>& settings = Settings<Traits>::Get();
         Options options;
-        options.default_length_ms = static_cast<long long>(Settings<Traits>::Get().default_length_.get()) * 1000;
-        options.default_fade_ms = static_cast<long long>(Settings<Traits>::Get().default_fade_.get()) * 1000;
+        options.default_length_ms = static_cast<long long>(settings.default_length_.get()) * 1000;
+        options.default_fade_ms = static_cast<long long>(settings.default_fade_.get()) * 1000;
+        const pfc::string8 exponent = settings.fade_exponent_.get();
+        options.fade_exponent = ParsePlainDecimal(exponent.c_str()).value_or(player::kDefaultFadeExponent);
+
+        player::TrackSettings track;
+        track.skip_lead = settings.skip_silence_.get();
+        track.start_silence_ms = static_cast<int>(settings.start_silence_.get());
+        track.loops = static_cast<int>(settings.loops_.get());
+        track.long_loop_minutes = static_cast<int>(settings.long_loop_.get());
+        track.loop_fade_seconds = static_cast<int>(settings.loop_fade_.get());
+        track.end_silence_ms = static_cast<int>(settings.end_silence_.get());
+        track.ignore_tags = settings.ignore_tags_.get();
+        track.skip_end = settings.skip_end_.get();
+        player::ApplyTrackSettings(track, options);
 
         return options;
     }
 
-    // The file's tagged length and fade, or the defaults. Playback uses these values.
-    player::TrackLength GetLength() const
+    // The duration of the file in seconds, from its tags and the options, as Playback plays it. With a length that
+    // counts from the boot, the silence at the start of the sound can shorten it (see player::TagDuration).
+    double Duration() const
     {
-        return player::TagLength(tags_, DefaultOptions());
+        return player::TagSeconds(tags_, DefaultOptions());
     }
 
     void WriteTags(const psf::Tags& tags, abort_callback& p_abort)
@@ -564,7 +620,7 @@ private:
     std::unique_ptr<player::RenderAhead> ahead_; // owns the Playback while rendering ahead
     std::vector<int16_t> buffer_;
 
-    // The MSVC ABI, which clang-cl follows, ignores [[no_unique_address]] and uses [[msvc::no_unique_address]].
+    // clang-cl follows the MSVC ABI. That ABI ignores [[no_unique_address]] and uses [[msvc::no_unique_address]].
 #if defined(_MSC_VER)
     [[msvc::no_unique_address]] std::conditional_t<Playback::kSampleRate == 0, SetRate, NoSetRate> set_rate_;
 #else

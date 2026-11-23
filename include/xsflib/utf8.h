@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 
 // UTF-8 in the names and tags that files hold: the decoding and encoding of one character, the check of a whole text,
-// and a name's printable form. AppendUtf16 converts UTF-16 text to UTF-8.
+// and the printable form of a name. AppendUtf16 converts UTF-16 text to UTF-8. Utf16FromUtf8 converts UTF-8 text to
+// UTF-16.
 
 #pragma once
 
@@ -65,6 +66,10 @@ struct Utf16Rules
 // Appends the UTF-16 text `text` to `out` in UTF-8, as `rules` say. A high surrogate followed by a low one becomes one
 // code point. A surrogate without its partner becomes U+FFFD. An odd byte at the end is ignored.
 void AppendUtf16(std::string& out, std::span<const uint8_t> text, const Utf16Rules& rules = {});
+
+// The UTF-8 text `text` in UTF-16. A code point above U+FFFF becomes a surrogate pair. A byte that starts no valid
+// UTF-8 character becomes U+FFFD. The conversion then goes on at the next byte.
+std::u16string Utf16FromUtf8(std::string_view text);
 
 // Whether `text` is valid UTF-8 throughout.
 bool IsUtf8(std::string_view text);

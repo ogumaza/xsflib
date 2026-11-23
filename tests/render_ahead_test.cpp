@@ -438,7 +438,7 @@ void TestStopWhileBusy()
 }
 
 // The first read after the start or a seek waits until the pre-roll is buffered after the read position. It reads
-// sooner at the end of the track or after an error. A seek into audio that is buffered far enough needs no wait.
+// sooner at the end of the track or after an error. A seek into audio that is buffered far enough requires no wait.
 void TestPreRoll()
 {
     constexpr uint64_t kRoll = 20000;
@@ -541,7 +541,8 @@ Settings RandomSettings(std::mt19937_64& rng)
     return settings;
 }
 
-// The first of the `frames` frames in `pcm` that differs from the track, which `pcm` holds from `position`, or nothing.
+// The first of the `frames` frames in `pcm` that differs from the track, or nothing. `pcm` contains the track from
+// `position`.
 std::optional<uint64_t> FirstDifference(const std::vector<int16_t>& pcm, uint64_t position, std::size_t frames)
 {
     for (std::size_t i = 0; i < frames; i++)

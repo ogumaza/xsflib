@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: MIT
 
-// Numbers as text, the same in every locale: hex for messages, and whole numbers and assignments "N=V" from options and
-// tags.
-// SplitList gives the items of a list in an option or a tag.
+// Numbers as text, the same in every locale: hex for messages, decimals, and whole numbers and assignments "N=V" from
+// options and tags. SplitList gives the items of a list in an option or a tag.
 
 #pragma once
 
@@ -31,7 +30,7 @@ struct DecimalNumber
 struct DecimalRules
 {
     // C's rules, those of std::strtod in the current C locale: white space before the number, hex, infinity and NaN,
-    // and the locale's decimal point alone. A program whose options have always taken numbers that way keeps its
+    // and the decimal point of the locale alone. A program whose options have always taken numbers that way keeps its
     // messages.
     bool c_rules = false;
 };
@@ -42,15 +41,21 @@ struct DecimalRules
 // them as std::strtod does.
 std::optional<DecimalNumber> ReadDecimal(std::string_view text, const DecimalRules& rules = {});
 
+// A plain decimal number, the whole of `text` apart from the white space around it: digits, then an optional '.' and
+// more digits. Returns nullopt for anything else: a sign, a ',', an exponent, or a '.' without digits on both sides.
+// ReadDecimal would take some of those.
+std::optional<float> ParsePlainDecimal(std::string_view text);
+
 // How ParseInteger reads a number.
 struct IntegerRules
 {
-    // The base. With 0, the number is decimal, or hex after a 0x prefix. With 16, the 0x prefix may be there or not.
+    // The base: 0, 10 or 16, or with C's rules any base that std::strtoll takes. With 0, the number is decimal, or hex
+    // after a 0x prefix. With 16, the 0x prefix may be there or not.
     int base = 0;
 
     // C's rules, those of std::strtoll: white space before the number, a plus sign, any number of digits with the value
-    // held to 64 bits, and std::strtoll's bases. A program whose options have always taken numbers that way keeps its
-    // messages.
+    // clamped to 64 bits, and the bases of std::strtoll. A program whose options have always taken numbers that way
+    // keeps its messages.
     bool c_rules = false;
 
     // Whether a minus sign may come first. Without C's rules only.
@@ -66,19 +71,19 @@ enum class IntegerError
 
 // A whole number, the whole of `text`. Without C's rules, ParseInteger doesn't depend on the C locale. It then takes no
 // white space or other characters around the number, and the digits hold at most 32 bits. Returns nothing if `text`
-// isn't such a number. A given `error` then holds the reason.
+// isn't such a number. A given `error` then contains the reason.
 std::optional<int64_t> ParseInteger(std::string_view text, const IntegerRules& rules = {},
                                     IntegerError* error = nullptr);
 
-// An assignment "N=V" of two whole numbers, such as a sequence variable's number and its value.
+// An assignment "N=V" of two whole numbers, such as the number of a sequence variable and its value.
 struct Assignment
 {
     int64_t index = 0;
     int64_t value = 0;
 };
 
-// One assignment "N=V", the whole of `text`: ParseInteger's numbers by `rules` before and after the first '='. Returns
-// nothing if `text` has no '=' or either side isn't such a number. The caller checks each number's range.
+// One assignment "N=V", the whole of `text`: numbers that ParseInteger reads by `rules` before and after the first '='.
+// Returns nothing if `text` has no '=' or either side isn't such a number. The caller checks the range of each number.
 std::optional<Assignment> ParseAssignment(std::string_view text, const IntegerRules& rules = {});
 
 // The characters that separate the items of a list in an option or a tag, such as "0=1, 17=-1": commas and white space,

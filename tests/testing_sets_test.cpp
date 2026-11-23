@@ -229,10 +229,12 @@ void TestLengthAndFade()
 {
     const std::vector<int16_t> model = Model(12);
     std::vector<int16_t> played(model.begin(), model.begin() + 2 * 8);
+    std::vector<int16_t> linear = played;
     for (std::size_t i = 0; i < 2 * 4; i++)
     {
-        const double gain = 1.0 - static_cast<double>(i / 2) / 4.0;
-        played.push_back(static_cast<int16_t>(std::round(model[2 * 8 + i] * gain)));
+        const double remaining = 1.0 - static_cast<double>(i / 2) / 4.0;
+        played.push_back(static_cast<int16_t>(std::round(model[2 * 8 + i] * (remaining * remaining))));
+        linear.push_back(static_cast<int16_t>(std::round(model[2 * 8 + i] * remaining)));
     }
 
     std::vector<int16_t> unfaded = played;
@@ -243,6 +245,7 @@ void TestLengthAndFade()
 
     XSFLIB_CHECK(FailuresOf([&] { CheckLengthAndFade(played, model, 8, 4); }) == 0);
     XSFLIB_CHECK(FailuresOf([&] { CheckLengthAndFade(unfaded, model, 8, 4); }) == 1);
+    XSFLIB_CHECK(FailuresOf([&] { CheckLengthAndFade(linear, model, 8, 4); }) == 1);
     XSFLIB_CHECK(FailuresOf([&] { CheckLengthAndFade(wrong, model, 8, 4); }) == 1);
     XSFLIB_CHECK(FailuresOf([&] { CheckLengthAndFade(short_fade, model, 8, 4); }) == 2);
 }

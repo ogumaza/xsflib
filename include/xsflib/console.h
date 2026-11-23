@@ -13,22 +13,22 @@
 namespace xsflib::console
 {
 
-// The program's arguments in UTF-8. On Windows they're read as wide strings. Paths outside the ANSI code page then
+// The arguments of the program in UTF-8. On Windows they're read as wide strings. Paths outside the ANSI code page then
 // survive. Elsewhere, or if Windows can't give them, they're argv as it is.
 std::vector<std::string> Arguments(int argc, char** argv);
 
 // Line-buffers stdout to keep it in order with the errors on stderr when both go into one pipe. A macOS droplet app
-// (xsflib_add_droplet) reads such a pipe. Windows' C runtime has no line buffering. There, stdout stays as it is.
+// (xsflib_add_droplet) reads such a pipe. The Windows C runtime has no line buffering. There, stdout stays as it is.
 void LineBufferOutput();
 
 #ifdef _WIN32
-// Makes stdout unbuffered when it goes to a file or a pipe. Windows' C runtime has no line buffering. Buffered output
-// would reach the file in blocks, out of order with the errors on stderr. Only Windows has this function.
+// Makes stdout unbuffered when it goes to a file or a pipe. The Windows C runtime has no line buffering. Buffered
+// output would reach the file in blocks, out of order with the errors on stderr. Only Windows has this function.
 void UnbufferRedirectedOutput();
 #endif
 
-// Sets the console's output code page to UTF-8. With `restore`, the old code page comes back when the program ends.
-// That includes an end by Ctrl+C or by the window's close button.
+// Sets the output code page of the console to UTF-8. With `restore`, the old code page comes back when the program
+// ends. That includes an end by Ctrl+C or by the close button of the window.
 void UseUtf8Output(bool restore);
 
 // When the program has a console window of its own, writes `prompt` to `stream` and waits for Enter. Explorer gives a

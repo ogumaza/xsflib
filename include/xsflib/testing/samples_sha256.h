@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-// The bytes of a render's samples, and their SHA-256, for tests that check a render against hashes recorded from
+// The bytes of the samples of a render, and their SHA-256, for tests that check a render against hashes recorded from
 // another source. A test that includes this header links xsflib::common for Sha256 (xsflib/sha256.h).
 
 #pragma once
@@ -30,7 +30,7 @@ inline std::vector<uint8_t> SampleBytes(std::span<const int16_t> samples)
 }
 
 // The SHA-256 of `frames` stereo frames of `samples` from frame `first`, as 16-bit little-endian samples, left then
-// right (SampleBytes): 64 lowercase hex digits. The frames have to lie within `samples`.
+// right (SampleBytes): 64 lowercase hex digits. The frames have to be within `samples`.
 inline std::string SamplesSha256(std::span<const int16_t> samples, std::size_t first, std::size_t frames)
 {
     return Sha256::Hex(Sha256::Of(SampleBytes(samples.subspan(2 * first, 2 * frames))));

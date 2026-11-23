@@ -1,43 +1,85 @@
 # xsflib
 
-xsflib is a C++20 library for players and rippers of the PSF family of formats, often called xSF. It holds the parts
+xsflib is a C++20 library for players and rippers of the PSF family of formats, often called xSF. It contains the parts
 that don't depend on a console: the PSF container and its tags, playback with length, fade and seeking, the frames of
 command-line play and rip tools, a foobar2000 input component and an XMPlay input plugin.
 
 Each module is a static library. A project links the ones it uses.
 
-| Module | What it holds |
+| Module | What it contains |
 |---|---|
 | `xsflib::common` | Byte order, bounds-checked reads of binary files, ASCII and UTF-8 helpers, numbers as text, files and their UTF-8 paths, WAV files, SHA-1, SHA-256 and memory images |
 | `xsflib::console` | A command-line tool's console: the arguments in UTF-8 on Windows, UTF-8 or line-buffered output, and a window that waits before it closes |
 | `xsflib::psf_container` | The PSF container without zlib: the header, the tags and the times in them. A reader passes its decompressor |
-| `xsflib::psf` | The PSF container with zlib's decompressor and writer. Also the programs and sets of the formats that copy a set's files into their programs, and of the formats that hold each file once. The walk over a set's files that those loaders use serves other formats too |
+| `xsflib::psf` | The PSF container with zlib's decompressor and writer. Also the programs and sets of the formats that copy a set's files into their programs, and of the formats that keep each file once. The walk over a set's files that those loaders use serves other formats too |
 | `xsflib::player` | A template of playback with length, fade and seeking on a format's player. Also the parts that every format's player shares, and rendering ahead on a worker thread |
 | `xsflib::cli` | WAV and FLAC output, the frames of a format's play tool and rip tool, and a tool's jobs spread over threads. It links `xsflib::console` |
 | `xsflib::rip` | The names of a rip's files, functions for rip tools, and the length analysis that times a sequence on a model of a game's sound code |
 | `xsflib::rom_set` | The ROM sets of arcade boards: a reader of ZIP archives, and a loader that finds a game's chips by SHA-1 and size in an archive or a folder and puts the image together. Requires zlib, and is built when `xsflib::zlib` exists |
 
+Playback fades a track out over its fade time with a gain of (1 - t/D)^p, where t is the time into the fade, D is the
+fade time and p is the fade curve's exponent. The default exponent is 2, the square: fades on official soundtrack albums
+follow about that curve. The level falls faster at first than in a linear fade, and the last part of the fade is close
+to silence. An exponent of 1 gives a linear fade. Versions before 1.12.0 faded that way, and so do the other PSF players
+that have been checked. The exponent ranges from 0.5 to 4. A play tool takes it as `--fade-exponent P`, and the
+foobar2000 component and the XMPlay plugin as "Fade curve exponent" next to the default length and fade. It changes only
+how a track plays, never a file. The square and the linear fade render the same samples on every platform, while other
+exponents use `std::pow` and may differ by a step.
+
+A rip's length tags come from the timing of its sequence (`rip/length_tags.h`). A loop gets `length` at the end of its
+second pass and `fade=7`, with `loop_start` and `loop_length` for one pass of its loop. A piece that ends gets `length`
+at its last sound and `fade=1`. A piece that holds a note without end fades like a loop but gets no loop tags, and
+neither does a loop whose tracks loop at different lengths. `length` and the loop tags are written as "m:ss.mmm" and
+`fade` as whole seconds. The times count from the first sample that isn't 0, where players start once they skip the
+silence before a track. A rip tool whose emulation makes sound before its analysis starts counts from the start of the
+track instead. A player still counts from the first sample of its emulation that isn't 0, so it plays the times of such
+a rip later by the time from the start of the track to that sample.
+
+`length` is `loop_start` plus two times `loop_length`, or less when the loop starts before the first sound: `loop_start`
+is then 0:00.000, and the pass keeps its length. The same holds for a loop with no intro whose first pass is up to 50 ms
+shorter than the next. A player that plays another number of passes counts the passes in `length` as (`length` -
+`loop_start`) / `loop_length`, rounded up, and ends N passes at `length` + (N - that count) × `loop_length`.
+The plugins treat `loop_start` and `loop_length` like `length` and `fade`: they don't show them as metadata, and they
+keep them when they write tags.
+
+A player can play each track the way a soundtrack album does (`include/xsflib/player/settings.h`). By default it skips
+the silence before the first sound, plays 0.5 s of silence, then the track as its tags say, and 1 s of silence after it.
+After a loop, the silence follows the fade. After a piece that ends, its fade counts toward the silence, and a silence
+at the end of the piece gives way to the silence after it: the track ends 1 s after its last sample over -72 dB, if
+that's sooner. Eight settings change this: "Skip silence at the start", "Silence before a track", "Loops" (the number of
+passes, from the tags `loop_start` and `loop_length`), "One pass for long loops", "Fade length" for loops, "Silence
+after a track", "Ignore length and fade tags" and "Skip silence at the end". The play tool takes them as
+`--keep-opening`, `--start-silence T`, `--loops N`, `--one-pass-over T`, `--loop-fade T`, `--end-silence T`,
+`--ignore-tags` and `--keep-ending`. `--raw` plays a file as it is, with no skip and no added silence. `PlaybackOptions`
+on its own adds no silence and skips nothing. A format's player sets `kLengthOrigin` to say whether its length tags
+count from the boot or from the first sound. The first sound is the first sample that isn't 0, or the first louder than
+the player's `kSoundLevel`. The silences, the loops and the fades never change a file.
+
 `include/xsflib/foobar2000/input.h` is a foobar2000 input component as a template on a format's traits.
-`include/xsflib/xmplay/input.h` is an XMPlay input plugin as a template on a format's traits. `xsflib::testing` holds
+`include/xsflib/xmplay/input.h` is an XMPlay input plugin as a template on a format's traits. `xsflib::testing` contains
 checks for unit tests, a channel log, the SHA-256 of a render's samples (`testing/samples_sha256.h`), helpers for the
 tests of a format's sets (`testing/sets.h`) and a new temporary folder for each run of a test (`testing/temp_folder.h`).
 The channel log records a sound's output and its channels. Two logs of one sound can be compared line by line.
 `xsflib::testing` also checks the seeks in a whole track (`testing/seeks.h`), builds ZIP archives in memory
 (`testing/zip_archive.h`) and makes the arguments of a program's main from strings (`testing/command_line.h`).
 It reads FLAC recordings with libFLAC (`testing/flac.h`, which requires `xsflib::flac`). It also counts the cases in
-which a model of the game code and the game code differ (`testing/oracle_tally.h`).
+which a model of the game code and the game code differ (`testing/oracle_tally.h`). It reads a test's file whole
+(`testing/files.h`), checks a timing of the length analysis (`testing/timing.h`) and compares two floating-point values
+within an absolute tolerance (`testing/near.h`).
 
-`cmake/XsflibApps.cmake` builds common parts of a program: the Windows version resource, the macOS droplet apps, the
-foobar2000 component and the XMPlay plugin. A project includes `cmake/XsflibProject.cmake` from its submodule before it
-adds the libraries. `xsflib_project` sets the C++ standard, a release build by default, the static C runtime and the
-compiler options that keep the output the same on both platforms. With clang-cl and a single-configuration generator
-(Ninja, NMake), a release build requires `-DCMAKE_BUILD_TYPE=Release`. CMake sets `CMAKE_BUILD_TYPE` to Debug there
-before xsflib can set Release. `xsflib_add_libraries` adds the libraries from the project's submodules.
-`cmake/XsflibPresets.json` has `release` and `debug` presets for configuring, building and testing. A project's
-`CMakePresets.json` includes it from the submodule. The include requires presets version 4. That version requires CMake
-3.23 or later.
+`cmake/XsflibApps.cmake` builds common parts of a program: the Windows version resource, the UTF-8 code page and the
+large address space of a 32-bit program, the macOS droplet apps, the foobar2000 component and the XMPlay plugin. A
+project includes `cmake/XsflibProject.cmake` from its submodule before it adds the libraries. `xsflib_project` sets the
+C++ standard, a release build by default, the static C runtime and the compiler options that keep the output the same on
+both platforms. With clang-cl and a single-configuration generator (Ninja, NMake), a release build requires
+`-DCMAKE_BUILD_TYPE=Release`. CMake sets `CMAKE_BUILD_TYPE` to Debug there before xsflib can set Release.
+`xsflib_add_libraries` adds the libraries from the project's submodules. `xsflib_project` adds them too when given
+`LIBRARIES`. `ENABLE` lists variables, such as the libraries' options, that it sets to ON before it adds them.
+`xsflib_sign_bundle` signs a macOS bundle ad hoc after each build. `cmake/XsflibPresets.json` has `release` and `debug`
+presets for configuring, building and testing. A project's `CMakePresets.json` includes it from the submodule. The
+include requires presets version 4. That version requires CMake 3.23 or later.
 
-`ci/` holds composite actions for a project's GitHub workflows: building and testing, the steps of a release, the
+`ci/` contains composite actions for a project's GitHub workflows: building and testing, the steps of a release, the
 foobar2000 SDK and component, and the XMPlay plugin SDK and plugin. A workflow checks the project out with its
 submodules, then uses an action by its path in the checkout, such as `uses: ./externals/xsflib/ci/build-and-test`.
 
@@ -82,7 +124,7 @@ differ from the one that CMake downloads. The decompressed programs and the audi
 | `XSFLIB_ZLIB` | off | zlib alone, as `xsflib::zlib`, for `xsflib::rom_set`. |
 | `XSFLIB_DISC_LIBRARIES` | off | zlib, Zstandard, liblzma and bzip2, as `xsflib::zlib`, `xsflib::zstd`, `xsflib::lzma` and `xsflib::bzip2`, for a library that reads disc images. |
 | `XSFLIB_TESTS` | on when built alone | The tests, registered with CTest. |
-| `XSFLIB_INSTALL` | off | Installs the headers, the libraries and the CMake package. Requires installed copies of the libraries above. |
+| `XSFLIB_INSTALL` | off | Installs the headers, the libraries and the CMake package. The libraries that CMake downloaded, and the seqlib in the submodule, install with xsflib in the same prefix. |
 
 ## Using xsflib
 

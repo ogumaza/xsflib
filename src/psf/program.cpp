@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-// The program of a format that copies a set's files into it (see program.h).
+// The program of a format that copies the files of a set into it (see program.h).
 
 #include "xsflib/psf/program.h"
 

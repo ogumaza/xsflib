@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 
-// The text that the XMPlay input plugin (xsflib/xmplay/input.h) gives XMPlay: a file's tags as XMPlay's tags, the main
-// window's format text, and the text of the General and Message info windows. PSF tags become XMPlay's tags (game as
-// album, year as date).
+// The text that the XMPlay input plugin (xsflib/xmplay/input.h) gives XMPlay: the tags of a file as XMPlay tags, the
+// format text of the main window, and the text of the General and Message info windows. PSF tags become XMPlay tags
+// (game as album, year as date).
 
 #pragma once
 
@@ -23,14 +23,14 @@
 namespace xsflib::xmplay::detail
 {
 
-// The size limit of the main window's format text, with its null. The SDK gives no size for XMPlay's buffer.
+// The size limit of the format text of the main window, with its null. The SDK gives no size for the XMPlay buffer.
 constexpr std::size_t kFormatTextSize = 64;
 
-// The most bytes that an info window's text takes. XMPlay's buffers hold about 40,000.
+// The most bytes that the text of an info window takes. The XMPlay buffers have room for about 40,000.
 constexpr std::size_t kInfoLimit = 32000;
 
-// A tag's value in XMPlay's text, which is UTF-8. PSF tags are UTF-8 when the file has a utf8 tag. Without one, text
-// that isn't valid UTF-8 is read in the system's code page, through XMPlay's `text` and `misc` functions.
+// The value of a tag as XMPlay text. XMPlay text is UTF-8. PSF tags are UTF-8 when the file has a utf8 tag. Without
+// one, text that isn't valid UTF-8 is read in the system code page, through the XMPlay `text` and `misc` functions.
 inline std::string NativeText(const std::string& value, bool utf8, XMPFUNC_TEXT* text, XMPFUNC_MISC* misc)
 {
     if (utf8 || IsUtf8(value))
@@ -50,8 +50,9 @@ inline std::string NativeText(const std::string& value, bool utf8, XMPFUNC_TEXT*
     return native;
 }
 
-// XMPlay's tags for `tags` of the format `format_name`: the filetype tag, then the metadata, as names and values that
-// each end with '\0'. `playback_tags` are the format's tags that aren't metadata. CopyForXmplay() adds the final '\0'.
+// The XMPlay tags for `tags` of the format `format_name`: the filetype tag, then the metadata, as names and values that
+// each end with '\0'. `playback_tags` are the tags of the format that aren't metadata. CopyForXmplay() adds the final
+// '\0'.
 template <typename PlaybackTags>
 std::string TagBlock(const psf::Tags& tags, const char* format_name, const PlaybackTags& playback_tags,
                      XMPFUNC_TEXT* text, XMPFUNC_MISC* misc)
@@ -77,7 +78,7 @@ std::string TagBlock(const psf::Tags& tags, const char* format_name, const Playb
     return block;
 }
 
-// `text` and a final '\0' in memory from XMPlay's Alloc, which XMPlay frees, or nullptr when Alloc fails.
+// `text` and a final '\0' in memory from the XMPlay Alloc, or nullptr when Alloc fails. XMPlay frees the memory.
 inline char* CopyForXmplay(const std::string& text, XMPFUNC_MISC* misc)
 {
     auto* copy = static_cast<char*>(misc->Alloc(static_cast<DWORD>(text.size() + 1)));
@@ -89,14 +90,14 @@ inline char* CopyForXmplay(const std::string& text, XMPFUNC_MISC* misc)
     return copy;
 }
 
-// Writes the main window's format text into `buffer`: the format's name and the sample rate.
+// Writes the format text of the main window into `buffer`: the name of the format and the sample rate.
 inline void WriteFormatText(char* buffer, const char* format_name, int rate)
 {
     std::snprintf(buffer, kFormatTextSize, "%s - %d Hz", format_name, rate);
 }
 
-// The General info window's text: lines of a heading and a value, separated by a tab. `tags` and `length` belong to
-// the open file. `tags` is nullptr when no file is open.
+// The text of the General info window: lines of a heading and a value, separated by a tab. `tags` and `length` belong
+// to the open file. `tags` is nullptr when no file is open.
 inline std::string GeneralInfoText(const char* format_name, int rate, const psf::Tags* tags,
                                    const player::TrackLength& length)
 {
@@ -114,10 +115,11 @@ inline std::string GeneralInfoText(const char* format_name, int rate, const psf:
     }
 
     text.resize(std::min(text.size(), kInfoLimit - 1));
+
     return text;
 }
 
-// Writes the Message info window's text into `buffer`: `tags` by their PSF names, without the tags that aren't
+// Writes the text of the Message info window into `buffer`: `tags` by their PSF names, without the tags that aren't
 // metadata (`playback_tags` among them). The text stops before the tag that would pass kInfoLimit.
 template <typename PlaybackTags>
 void WriteMessageInfo(char* buffer, const psf::Tags& tags, const PlaybackTags& playback_tags, XMPFUNC_TEXT* text,

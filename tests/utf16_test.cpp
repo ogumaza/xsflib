@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: MIT
 
 // Unit tests for the conversion of UTF-16 text to UTF-8 (AppendUtf16, xsflib/utf8.h): the byte orders, surrogate pairs
-// (RFC 2781), lone surrogates, an odd byte at the end, and each of the rules that change the text.
+// (RFC 2781), lone surrogates, an odd byte at the end, and each of the rules that change the text. Then the conversion
+// of UTF-8 text to UTF-16 (Utf16FromUtf8): characters of each length, the bytes that start no valid character, and a
+// round trip.
 
 #include <cstdint>
 #include <initializer_list>
@@ -107,6 +109,41 @@ void TestSpaces()
     XSFLIB_CHECK(Converted({0x20, 0x09, 0x53, 0x6f, 0x6e, 0x67, 0x20, 0, 0x58}, kTitle) == "Song");
 }
 
+void TestFromUtf8()
+{
+    // ASCII, a two-byte and a three-byte character, and U+1F600 as the surrogate pair D83D DE00.
+    XSFLIB_CHECK(xsflib::Utf16FromUtf8("Ab1") == u"Ab1");
+    XSFLIB_CHECK(xsflib::Utf16FromUtf8("\xc3\xa9") == std::u16string{0xe9});
+    XSFLIB_CHECK(xsflib::Utf16FromUtf8("\xe6\x97\xa5") == std::u16string{0x65e5});
+    XSFLIB_CHECK(xsflib::Utf16FromUtf8("\xf0\x9f\x98\x80") == std::u16string({0xd83d, 0xde00}));
+    XSFLIB_CHECK(xsflib::Utf16FromUtf8("").empty());
+
+    // Each byte that starts no valid character becomes U+FFFD. The conversion goes on at the next byte. The practice
+    // that the Unicode standard recommends would give one U+FFFD for the cut sequence. This conversion gives one for
+    // each byte.
+    XSFLIB_CHECK(xsflib::Utf16FromUtf8("A\xff"
+                                       "B") == std::u16string({0x41, 0xfffd, 0x42}));
+    XSFLIB_CHECK(xsflib::Utf16FromUtf8("A\xe6\x97") == std::u16string({0x41, 0xfffd, 0xfffd}));
+
+    // The overlong form of U+0000, and the surrogate D800 in UTF-8's form.
+    XSFLIB_CHECK(xsflib::Utf16FromUtf8("\xc0\x80") == std::u16string({0xfffd, 0xfffd}));
+    XSFLIB_CHECK(xsflib::Utf16FromUtf8("\xed\xa0\x80") == std::u16string({0xfffd, 0xfffd, 0xfffd}));
+
+    // Valid text comes back unchanged through AppendUtf16.
+    const std::string kText = "A\xc3\xa9\xe6\x97\xa5\xe6\x9c\xac\xe8\xaa\x9e\xf0\x9f\x98\x80\x7f\xf4\x8f\xbf\xbf";
+    std::vector<uint8_t> bytes;
+    for (const char16_t unit : xsflib::Utf16FromUtf8(kText))
+    {
+        bytes.push_back(static_cast<uint8_t>(unit));
+        bytes.push_back(static_cast<uint8_t>(unit >> 8));
+    }
+
+    std::string out;
+    xsflib::AppendUtf16(out, bytes);
+
+    XSFLIB_CHECK(out == kText);
+}
+
 } // namespace
 
 int main()
@@ -117,6 +154,7 @@ int main()
         TestLoneSurrogates();
         TestEnds();
         TestSpaces();
+        TestFromUtf8();
     };
 
     return xsflib::testing::RunTest("utf16", tests);

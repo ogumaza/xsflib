@@ -4,13 +4,12 @@
 # its submodule after project() and before it adds the libraries:
 #
 #     include(externals/xsflib/cmake/XsflibProject.cmake)
-#     xsflib_project(CHECK_COMPILERS NAME xyz PREFIX XYZ NOMINMAX)
-#     xsflib_add_libraries(xsflib)
+#     xsflib_project(CHECK_COMPILERS NAME xyz PREFIX XYZ NOMINMAX LIBRARIES xsflib)
 #
 # The settings keep the output the same on every platform. A project gets its warnings in one of two ways: in a
 # variable that its targets take, or on every target.
 
-# Both modes use xsflib_float_options. CHECK_COMPILERS also uses xsflib_prefix_map_options.
+# Both modes use xsflib_float_options and xsflib_warning_options. CHECK_COMPILERS also uses xsflib_prefix_map_options.
 include(${CMAKE_CURRENT_LIST_DIR}/XsflibTargets.cmake)
 
 # Sets the C++ standard, a release build by default, the static C runtime and the compiler options. Both modes reject
@@ -18,10 +17,11 @@ include(${CMAKE_CURRENT_LIST_DIR}/XsflibTargets.cmake)
 # output would differ from other builds. The error names the project NAME, or PROJECT_NAME without it. CHECK_COMPILERS
 # also sets <PREFIX>_CLANG_CL for clang-cl. Unless NO_WARNINGS is given, it sets <PREFIX>_WARNINGS
 # (xsflib_project_warnings). NOMINMAX defines NOMINMAX on Windows. WARNINGS_ON_EVERY_TARGET adds the warnings to every
-# target instead.
+# target instead. LIBRARIES adds those libraries last (xsflib_add_libraries). ENABLE lists variables, such as the
+# libraries' options, that it sets to ON before it adds them.
 macro(xsflib_project)
     cmake_parse_arguments(_xsflib_project "CHECK_COMPILERS;WARNINGS_ON_EVERY_TARGET;NOMINMAX;NO_WARNINGS" "NAME;PREFIX"
-                          "" ${ARGN})
+                          "ENABLE;LIBRARIES" ${ARGN})
 
     set(CMAKE_CXX_STANDARD 20)
     set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -42,12 +42,12 @@ macro(xsflib_project)
         # unsupported.
         if (WIN32 AND NOT MSVC)
             message(FATAL_ERROR "${_xsflib_project_NAME} doesn't support ${_xsflib_project_compiler} on Windows, such "
-                                "as MinGW's GCC or the GNU-style clang++. Build with Visual Studio's clang-cl (cmake -T "
-                                "ClangCL). README.md has the steps.")
+                                "as MinGW's GCC or the GNU-style clang++. Build with Visual Studio's clang-cl "
+                                "(cmake -T ClangCL). README.md has the steps.")
         endif()
         if (MSVC AND NOT CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
-            message(FATAL_ERROR "${_xsflib_project_NAME} doesn't support ${_xsflib_project_compiler}. Build with Visual "
-                                "Studio's clang-cl (cmake -T ClangCL). README.md has the steps.")
+            message(FATAL_ERROR "${_xsflib_project_NAME} doesn't support ${_xsflib_project_compiler}. Build with "
+                                "Visual Studio's clang-cl (cmake -T ClangCL). README.md has the steps.")
         endif()
     endif()
 
@@ -80,7 +80,8 @@ macro(xsflib_project)
             xsflib_project_warnings(${_xsflib_project_PREFIX})
         endif()
     elseif (_xsflib_project_WARNINGS_ON_EVERY_TARGET)
-        if (CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR AND NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+        if (CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR AND NOT CMAKE_BUILD_TYPE
+            AND NOT CMAKE_CONFIGURATION_TYPES)
             set(CMAKE_BUILD_TYPE Release)
         endif()
         if (MSVC)
@@ -90,6 +91,8 @@ macro(xsflib_project)
         else()
             add_compile_options(-Wall -Wextra)
         endif()
+        xsflib_warning_options(_xsflib_project_warning_options)
+        add_compile_options(${_xsflib_project_warning_options})
         # Every build computes the same floats.
         xsflib_float_options(_xsflib_project_float_options)
         add_compile_options(${_xsflib_project_float_options})
@@ -103,16 +106,22 @@ macro(xsflib_project)
         add_compile_definitions(NOMINMAX)
     endif()
 
+    foreach (_xsflib_project_variable IN LISTS _xsflib_project_ENABLE)
+        set(${_xsflib_project_variable} ON)
+    endforeach()
+    xsflib_add_libraries(${_xsflib_project_LIBRARIES})
+
     foreach (_xsflib_project_variable IN ITEMS CHECK_COMPILERS WARNINGS_ON_EVERY_TARGET NOMINMAX NO_WARNINGS NAME
-                                               PREFIX UNPARSED_ARGUMENTS KEYWORDS_MISSING_VALUES compiler float_options
-                                               prefix_map_options)
+                                               PREFIX ENABLE LIBRARIES UNPARSED_ARGUMENTS KEYWORDS_MISSING_VALUES
+                                               compiler float_options prefix_map_options warning_options)
         unset(_xsflib_project_${_xsflib_project_variable})
     endforeach()
     unset(_xsflib_project_variable)
 endmacro()
 
-# Sets <prefix>_WARNINGS to the warnings that a PSF player's targets take. On MSVC, it also turns off the warnings that
-# suggest the _s versions of standard functions such as fopen. The _s versions aren't portable.
+# Sets <prefix>_WARNINGS to the warnings that a PSF player's targets take, less the ones that xsflib keeps off
+# (xsflib_warning_options). On MSVC, it also turns off the warnings that suggest the _s versions of standard functions
+# such as fopen. The _s versions aren't portable.
 macro(xsflib_project_warnings prefix)
     if (MSVC)
         set(${prefix}_WARNINGS /W4)
@@ -120,10 +129,13 @@ macro(xsflib_project_warnings prefix)
     else()
         set(${prefix}_WARNINGS -Wall -Wextra)
     endif()
+    xsflib_warning_options(_xsflib_project_warnings_options)
+    list(APPEND ${prefix}_WARNINGS ${_xsflib_project_warnings_options})
+    unset(_xsflib_project_warnings_options)
 endmacro()
 
 # Adds each library in `externals`, in order, from the project's submodule of that name. Stops with a message if a
-# submodule is missing. The command in the message also fetches the submodules that a library holds, such as xsflib's
+# submodule is missing. The command in the message also fetches the submodules that a library contains, such as xsflib's
 # copy of seqlib. The caller sets the libraries' options before the call.
 macro(xsflib_add_libraries)
     foreach (_xsflib_library IN ITEMS ${ARGN})

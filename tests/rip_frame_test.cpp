@@ -168,6 +168,14 @@ void TestNamesIn()
 
     XSFLIB_CHECK(&upper == &lower && &upper != &other && registries.size() == 2);
     XSFLIB_CHECK(upper.Mini(1, "SEQ_1") == "0001 SEQ_1.minitst");
+
+    // The files of another extension in a folder have a separate registry, shared by the folder's other spellings.
+    xsflib::rip::FileNames& streams = xsflib::cli::NamesIn(registries, dir / "Out", ".stm");
+    xsflib::rip::FileNames& streams_lower = xsflib::cli::NamesIn(registries, dir / "out", ".stm");
+    xsflib::rip::FileNames& waves = xsflib::cli::NamesIn(registries, dir / "out", ".wav");
+
+    XSFLIB_CHECK(&streams == &streams_lower && &streams != &upper && &streams != &waves && registries.size() == 4);
+    XSFLIB_CHECK(streams.Library("Title") == "Title.stm" && waves.Library("Title") == "Title.wav");
 }
 
 using xsflib::rip::Timing;
@@ -228,7 +236,8 @@ void TestAnalyzeAndWrite()
         return std::vector<uint8_t>{1, 2, 3};
     };
 
-    const int written = xsflib::cli::WriteMinis(dir, names, two, {{"game", "Game"}}, "tst_sound", build);
+    const int written = xsflib::cli::WriteMinis(dir, names, two, {{"game", "Game"}},
+                                                xsflib::rip::LengthFrom::kTrackStart, "tst_sound", build);
 
     XSFLIB_CHECK(written == 2);
     XSFLIB_CHECK(fs::exists(dir / "0001 SEQ_1.minitst") && fs::exists(dir / "0005 SEQ_5.minitst"));
@@ -302,13 +311,20 @@ std::vector<std::string> LinesOf(const Run& run)
 }
 
 // The mini writer's settings: no sound tag, the files' sizes in their lines, the paths of the files, and tags that the
-// build adds.
+// build adds. A job with a timing gets the length tags of its timing, counted from where the call sets, and a warning
+// when its first sample comes more than 0.1 s before its first sound over -72 dB. Its line ends with its length and
+// both first sounds.
 void TestMiniSettings()
 {
     const xsflib::testing::TempFolder temp("xsflib_rip_frame_mini_settings");
     const fs::path& dir = temp.Path();
     xsflib::rip::FileNames names(".tstlib", ".minitst");
-    const std::vector<Job> jobs = {{1, "SEQ_1", true, Timing{61000, 10000}}, {2, "SEQ_2", true, std::nullopt}};
+    const Timing loop = {.length_ms = 61000,
+                         .fade_ms = 7000,
+                         .first_sample_ms = 1000,
+                         .first_sound_ms = 1101,
+                         .loop = xsflib::rip::LoopPass{.start_ms = 1000, .length_ms = 30000}};
+    const std::vector<Job> jobs = {{1, "SEQ_1", true, loop}, {2, "SEQ_2", true, std::nullopt}};
     const auto build = [](const Job& job, xsflib::psf::Tags& tags)
     {
         tags["track"] = std::to_string(job.index);
@@ -325,14 +341,20 @@ void TestMiniSettings()
         settings.sizes = true;
         settings.paths = &paths;
         settings.stream = file;
-        written = xsflib::cli::WriteMinis(dir, names, jobs, {{"game", "Game"}}, settings, build);
+        written = xsflib::cli::WriteMinis(dir, names, jobs, {{"game", "Game"}}, xsflib::rip::LengthFrom::kFirstSound,
+                                          settings, build);
     };
 
     const std::vector<std::string> lines = LinesOf(write);
 
-    // Each file holds the tag area of its tags, as the build made it.
-    const std::string first = xsflib::psf::FormatTagArea(
-        {{"game", "Game"}, {"title", "SEQ_1"}, {"length", "1:01.000"}, {"fade", "0:10.000"}, {"track", "1"}});
+    // Each file contains the tag area of its tags, as the build made it.
+    const std::string first = xsflib::psf::FormatTagArea({{"game", "Game"},
+                                                          {"title", "SEQ_1"},
+                                                          {"length", "1:00.000"},
+                                                          {"fade", "7"},
+                                                          {"loop_start", "0:00.000"},
+                                                          {"loop_length", "0:30.000"},
+                                                          {"track", "1"}});
     const std::string second = xsflib::psf::FormatTagArea({{"game", "Game"}, {"title", "SEQ_2"}, {"track", "2"}});
     std::vector<uint8_t> first_file;
     std::vector<uint8_t> second_file;
@@ -344,8 +366,111 @@ void TestMiniSettings()
     XSFLIB_CHECK(first_file == std::vector<uint8_t>(first.begin(), first.end()));
     XSFLIB_CHECK(second_file == std::vector<uint8_t>(second.begin(), second.end()));
     XSFLIB_CHECK(lines == std::vector<std::string>(
-                              {"0001 SEQ_1.minitst  " + std::to_string(first.size()) + " bytes  length 1:01.000",
+                              {"warning: 0001 SEQ_1.minitst starts 101 ms before its first sound over -72 dB",
+                               "0001 SEQ_1.minitst  " + std::to_string(first.size()) +
+                                   " bytes  length 1:00.000  first sample 0:01.000  over -72 dB 0:01.101",
                                "0002 SEQ_2.minitst  " + std::to_string(second.size()) + " bytes"}));
+}
+
+// Where the length tags count from: from the start of the track, the timing's times, with no warning for a quiet start
+// of 0.1 s. From the first sound, a timing without a first sample is an error, and the mini isn't written. A line
+// leaves out a first sound that the timing doesn't have.
+void TestMiniLengthFrom()
+{
+    const xsflib::testing::TempFolder temp("xsflib_rip_frame_mini_length_from");
+    const fs::path& dir = temp.Path();
+    xsflib::rip::FileNames names(".tstlib", ".minitst");
+    const Timing end = {.length_ms = 2934, .first_sample_ms = 34, .first_sound_ms = 134};
+    const Timing by_hand = {.length_ms = 2934};
+    const Timing over_72_db = {.length_ms = 2934, .first_sound_ms = 134};
+    const std::vector<Job> ends = {{1, "SEQ_1", true, end}, {3, "SEQ_3", true, over_72_db}};
+    const std::vector<Job> by_hands = {{2, "SEQ_2", true, by_hand}};
+    xsflib::psf::Tags seen;
+    const auto build = [&seen](const Job&, const xsflib::psf::Tags& tags)
+    {
+        seen = tags;
+
+        return std::vector<uint8_t>{1, 2, 3};
+    };
+
+    int from_start = 0;
+    int refused = 0;
+    const auto write = [&](std::FILE* file)
+    {
+        xsflib::cli::MiniSettings settings;
+        settings.stream = file;
+        from_start =
+            xsflib::cli::WriteMinis(dir, names, ends, {}, xsflib::rip::LengthFrom::kTrackStart, settings, build);
+        refused =
+            xsflib::cli::WriteMinis(dir, names, by_hands, {}, xsflib::rip::LengthFrom::kFirstSound, settings, build);
+    };
+
+    const std::vector<std::string> lines = LinesOf(write);
+
+    XSFLIB_CHECK(from_start == 2 && seen.at("length") == "0:02.934" && seen.at("fade") == "1");
+    XSFLIB_CHECK(refused == -1 && !fs::exists(dir / "0002 SEQ_2.minitst"));
+    XSFLIB_CHECK(lines == std::vector<std::string>(
+                              {"0001 SEQ_1.minitst  length 0:02.934  first sample 0:00.034  over -72 dB 0:00.134",
+                               "0003 SEQ_3.minitst  length 0:02.934  over -72 dB 0:00.134",
+                               "error: the length analysis gave 0002 SEQ_2.minitst no first sample to count from"}));
+}
+
+// A label made valid in a file name: '/' becomes '_'.
+std::string SlashesReplaced(const std::string& label)
+{
+    std::string title = label;
+    std::replace(title.begin(), title.end(), '/', '_');
+
+    return title;
+}
+
+// Numbered titles: each mini's name is its index and its label as the settings' function makes it valid, with the
+// label's spaces and with two digits, or three once there are 100 jobs. The paths come in the order of the jobs.
+void TestMiniNumberedTitles()
+{
+    const xsflib::testing::TempFolder temp("xsflib_rip_frame_mini_numbered");
+    fs::create_directories(temp.Path() / "two");
+    fs::create_directories(temp.Path() / "hundred");
+    xsflib::rip::FileNames names(".tstlib", ".minitst");
+    xsflib::rip::FileNames hundred_names(".tstlib", ".minitst");
+    const std::vector<Job> jobs = {{2, "Song 7", true, std::nullopt}, {1, "Effect 3/4", true, std::nullopt}};
+    std::vector<Job> hundred;
+    for (uint32_t i = 1; i <= 100; i++)
+    {
+        hundred.push_back({i, "Song " + std::to_string(i), true, std::nullopt});
+    }
+
+    const auto build = [](const Job&, const xsflib::psf::Tags&)
+    {
+        return std::vector<uint8_t>{1, 2, 3};
+    };
+
+    std::vector<fs::path> paths;
+    std::vector<fs::path> hundred_paths;
+    int written = 0;
+    int hundred_written = 0;
+    const auto write = [&](std::FILE* file)
+    {
+        xsflib::cli::MiniSettings settings;
+        settings.title_for_file = SlashesReplaced;
+        settings.stream = file;
+        settings.paths = &paths;
+        written = xsflib::cli::WriteMinis(temp.Path() / "two", names, jobs, {}, xsflib::rip::LengthFrom::kTrackStart,
+                                          settings, build);
+        settings.paths = &hundred_paths;
+        hundred_written = xsflib::cli::WriteMinis(temp.Path() / "hundred", hundred_names, hundred, {},
+                                                  xsflib::rip::LengthFrom::kTrackStart, settings, build);
+    };
+
+    const std::vector<std::string> lines = LinesOf(write);
+
+    XSFLIB_CHECK(written == 2 && hundred_written == 100);
+    XSFLIB_CHECK(paths == std::vector<fs::path>({temp.Path() / "two" / "02 Song 7.minitst",
+                                                 temp.Path() / "two" / "01 Effect 3_4.minitst"}));
+    XSFLIB_CHECK(lines.size() == 102 && lines[0] == "02 Song 7.minitst" && lines[1] == "01 Effect 3_4.minitst");
+    XSFLIB_REQUIRE(hundred_paths.size() == 100);
+    XSFLIB_CHECK(hundred_paths[0].filename() == "001 Song 1.minitst");
+    XSFLIB_CHECK(hundred_paths[99].filename() == "100 Song 100.minitst");
 }
 
 // Analyzes every job. Those whose index is a multiple of 7 fail.
@@ -436,6 +561,50 @@ void TestAnalysisSettings()
     XSFLIB_CHECK(error_of({}) == "out of memory for the length analysis; try fewer --jobs");
     XSFLIB_CHECK(error_of({"out of memory during length analysis; try fewer --jobs"}) ==
                  "out of memory during length analysis; try fewer --jobs");
+}
+
+// A job whose timing is at the limit gets a warning with the length that the timing gives. A loop and a silent
+// sequence get none.
+void TestLimitWarnings()
+{
+    std::vector<Job> jobs = {
+        {0, "SEQ_0", true, std::nullopt}, {1, "SEQ_1", true, std::nullopt}, {2, "SEQ_2", true, std::nullopt}};
+    const auto analyze = [](Job& job)
+    {
+        constexpr Timing kTimings[] = {{.length_ms = 600000, .fade_ms = 10000, .at_limit = true},
+                                       {.length_ms = 1000, .fade_ms = 10000},
+                                       {.length_ms = 500, .silent = true}};
+        job.timing = kTimings[job.index];
+
+        return true;
+    };
+    const auto run = [&jobs, &analyze](std::FILE* file)
+    {
+        xsflib::cli::AnalyzeLengths(jobs, 1, analyze, {"", 100, file});
+    };
+
+    const std::vector<std::string> lines = LinesOf(run);
+
+    XSFLIB_CHECK(lines == std::vector<std::string>(
+                              {"warning: no loop or end found for SEQ_0; length set to 10:00", "  analyzed 3 of 3"}));
+}
+
+// SkipSilent takes out the silent jobs, keeps the order of the others and reports each job that it takes out. A job
+// without a timing stays.
+void TestSkipSilent()
+{
+    std::vector<Job> jobs = {{0, "SEQ_0", true, Timing{.length_ms = 1000, .fade_ms = 10000}},
+                             {1, "SEQ_1", true, Timing{.silent = true}},
+                             {2, "SEQ_2", true, std::nullopt},
+                             {3, "SEQ_3", true, Timing{.silent = true}}};
+    std::size_t skipped = 0;
+    const std::vector<std::string> lines =
+        LinesOf([&jobs, &skipped](std::FILE* file) { skipped = xsflib::cli::SkipSilent(jobs, file); });
+
+    XSFLIB_CHECK(skipped == 2);
+    XSFLIB_CHECK(jobs.size() == 2 && jobs[0].label == "SEQ_0" && jobs[1].label == "SEQ_2");
+    XSFLIB_CHECK(lines ==
+                 std::vector<std::string>({"skipped SEQ_1: it makes no sound", "skipped SEQ_3: it makes no sound"}));
 }
 
 // With `seconds`, each job gets the seconds that its analysis took, analyzed or not. A job that doesn't run gets
@@ -685,8 +854,12 @@ int main()
         TestNamesIn();
         TestAnalyzeAndWrite();
         TestMiniSettings();
+        TestMiniLengthFrom();
+        TestMiniNumberedTitles();
         TestWriteLibrary();
         TestAnalysisSettings();
+        TestLimitWarnings();
+        TestSkipSilent();
         TestAnalysisSeconds();
         TestAnalysisOrder();
         TestRunParallel();

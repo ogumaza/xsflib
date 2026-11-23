@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 
 cmake_minimum_required(VERSION 3.20)
-project(xsflib VERSION 1.11.1 LANGUAGES C CXX)
+project(xsflib VERSION 1.12.0 LANGUAGES C CXX)
 
 # CMake 3.20 has no PROJECT_IS_TOP_LEVEL. xsflib is the top-level project when the build starts in its folder.
 if (CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
@@ -16,7 +16,7 @@ option(XSFLIB_DISC_LIBRARIES "Find zlib, Zstandard, liblzma and bzip2 for a libr
 option(XSFLIB_ZSTD "Provide Zstandard alone as xsflib::zstd." OFF)
 option(XSFLIB_ZLIB "Provide zlib alone as xsflib::zlib, for xsflib::rom_set." OFF)
 option(XSFLIB_TESTS "Build xsflib's tests and register them with CTest." ${XSFLIB_TOP_LEVEL})
-option(XSFLIB_INSTALL "Install xsflib's headers, libraries and CMake package. Requires installed dependencies." OFF)
+option(XSFLIB_INSTALL "Install xsflib, its CMake package and the libraries that it downloaded." OFF)
 
 if (XSFLIB_TOP_LEVEL AND NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
     set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
@@ -40,6 +40,25 @@ set_property(GLOBAL APPEND PROPERTY XSFLIB_INSTALLED_TARGETS xsflib_testing)
 
 if (XSFLIB_TESTS)
     enable_testing()
+
+    # The CMake helpers: the warnings for each compiler, in script mode, and a project that starts with xsflib_project
+    # and its libraries, built with this build's compiler. On macOS, that project's bundle is signed ad hoc.
+    add_test(NAME xsflib_cmake_warnings
+             COMMAND ${CMAKE_COMMAND} -P ${PROJECT_SOURCE_DIR}/tests/cmake/warning_options_test.cmake)
+    set(project_test_arguments "-DBINARY=${PROJECT_BINARY_DIR}/cmake-project-test" "-DGENERATOR=${CMAKE_GENERATOR}"
+                               "-DTOOLSET=${CMAKE_GENERATOR_TOOLSET}" "-DPLATFORM=${CMAKE_GENERATOR_PLATFORM}"
+                               "-DCONFIG=$<CONFIG>" "-DBUNDLE=${APPLE}")
+    if (NOT CMAKE_GENERATOR MATCHES "^(Visual Studio|Xcode)")
+        list(APPEND project_test_arguments "-DCOMPILER=${CMAKE_CXX_COMPILER}" "-DMAKE_PROGRAM=${CMAKE_MAKE_PROGRAM}")
+    endif()
+    add_test(NAME xsflib_cmake_project
+             COMMAND ${CMAKE_COMMAND} ${project_test_arguments} -P ${PROJECT_SOURCE_DIR}/tests/cmake/project_test.cmake)
+
+    # The tests that the converters' test functions register, from a project that is configured and not built.
+    list(TRANSFORM project_test_arguments REPLACE "^-DBINARY=.*" "-DBINARY=${PROJECT_BINARY_DIR}/cmake-converters-test")
+    add_test(NAME xsflib_cmake_converters
+             COMMAND ${CMAKE_COMMAND} ${project_test_arguments} -P
+                     ${PROJECT_SOURCE_DIR}/tests/cmake/converter_tests_test.cmake)
 endif()
 
 # Adds a test (xsflib_add_test) that passes paths to xsflib as UTF-8 strings. On Windows, the test gets the UTF-8
@@ -57,10 +76,13 @@ xsflib_add_test(testing_check)
 # The tally of the oracle tests and their generator of inputs.
 xsflib_add_test(testing_oracle_tally)
 
+# The comparison of two floating-point values within a tolerance.
+xsflib_add_test(testing_near)
+
 # The common files: byte order, bounds-checked reads, ASCII, UTF-8 names, numbers as text, files and their UTF-8
 # paths, WAV files, SHA-1, SHA-256 and memory images.
 xsflib_add_library(common src/common/files.cpp src/common/sha1.cpp src/common/sha256.cpp src/common/text.cpp
-                   src/common/utf8.cpp)
+                   src/common/utf8.cpp src/common/utf16.cpp src/common/plain_decimal.cpp)
 xsflib_add_test(binary xsflib::common)
 xsflib_add_test(files xsflib::common)
 xsflib_add_test(sha xsflib::common)
@@ -97,7 +119,7 @@ endif()
 # The PSF container: the header, the compressed program, the tags and the variables tag. xsflib::psf_container requires
 # no zlib. A reader with a decompressor of its own links only that. xsflib::psf adds zlib's decompressor and writer, and
 # the programs of the formats.
-xsflib_add_library(psf_container src/psf/container.cpp)
+xsflib_add_library(psf_container src/psf/container.cpp src/psf/ratio.cpp)
 target_link_libraries(xsflib_psf_container PUBLIC xsflib::common)
 
 if (XSFLIB_PSF)
@@ -116,6 +138,19 @@ if (XSFLIB_PSF)
     target_link_libraries(xsflib_player PUBLIC xsflib::psf Threads::Threads)
     xsflib_add_test(render_ahead xsflib::player)
     xsflib_add_test(playback xsflib::player)
+    xsflib_add_test(album_playback xsflib::player xsflib::rip)
+
+    # A player without kLengthOrigin can't take the settings: the build of tests/length_origin_required.cpp fails with
+    # the message of the check.
+    if (XSFLIB_TESTS)
+        add_executable(xsflib_length_origin_required EXCLUDE_FROM_ALL tests/length_origin_required.cpp)
+        target_link_libraries(xsflib_length_origin_required PRIVATE xsflib::player)
+        add_test(NAME xsflib_length_origin_required
+                 COMMAND ${CMAKE_COMMAND} --build ${PROJECT_BINARY_DIR} --target xsflib_length_origin_required
+                         --config $<CONFIG>)
+        set_tests_properties(xsflib_length_origin_required PROPERTIES PASS_REGULAR_EXPRESSION "requires kLengthOrigin")
+    endif()
+
     xsflib_add_test(player_base xsflib::player)
     xsflib_add_test(archive_source xsflib::player)
     xsflib_add_test(player_modes xsflib::player)
@@ -124,11 +159,14 @@ if (XSFLIB_PSF)
     xsflib_add_test(testing_sets xsflib::player)
 endif()
 
-# Code for rip tools: the names of a rip's files, the inputs' names and output folders, and the length analysis.
-xsflib_add_library(rip src/rip/file_names.cpp src/rip/length.cpp src/rip/tool.cpp)
-target_link_libraries(xsflib_rip PUBLIC xsflib::common)
+# Code for rip tools: the names of a rip's files, the inputs' names and output folders, the length analysis and the
+# length tags.
+xsflib_add_library(rip src/rip/file_names.cpp src/rip/length.cpp src/rip/length_tags.cpp src/rip/tool.cpp)
+target_link_libraries(xsflib_rip PUBLIC xsflib::common xsflib::psf_container)
 xsflib_add_utf8_test(file_names xsflib::rip)
 xsflib_add_test(rip_length xsflib::rip)
+xsflib_add_test(rip_length_tags xsflib::rip)
+xsflib_add_test(testing_timing xsflib::rip)
 
 # The ROM sets of arcade boards, as ZIP archives or folders of their chips. The reader of ZIP archives requires zlib.
 if (TARGET xsflib::zlib)

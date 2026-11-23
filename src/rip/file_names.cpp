@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-// The names of a rip's files (see file_names.h).
+// The names of the files of a rip (see file_names.h).
 
 #include "xsflib/rip/file_names.h"
 
@@ -67,9 +67,9 @@ bool ReservedOnWindows(const std::string& stem)
     return name == "con" || name == "prn" || name == "aux" || name == "nul" || numbered;
 }
 
-// True if the file at `path` holds exactly `data`. The sizes are compared first. The file is read only when they agree.
-// The comparison reads blocks of 1 MiB. A library can be hundreds of megabytes. A folder at `path`, or a file that
-// can't be read, doesn't hold `data`.
+// True if the file at `path` contains exactly `data`. The sizes are compared first. The file is read only when they
+// agree. The comparison reads blocks of 1 MiB. A library can be hundreds of megabytes. A folder at `path`, or a file
+// that can't be read, doesn't contain `data`.
 bool FileHolds(const std::filesystem::path& path, std::span<const uint8_t> data)
 {
     std::error_code ec;
@@ -115,8 +115,8 @@ std::string FileNames::Library(const std::string& base)
 std::string FileNames::LibraryIn(const std::filesystem::path& folder, const std::string& base,
                                  std::span<const uint8_t> library)
 {
-    // exists() returns false when the file's status can't be read, such as in a folder without search permission. The
-    // name is then used. Writing the library there fails with the rip's message.
+    // exists() returns false when the status of the file can't be read, such as in a folder without search permission.
+    // The name is then used. Writing the library there fails with the message of the rip.
     std::string name = Library(base);
     std::error_code ec;
     while (std::filesystem::exists(folder / PathFromUtf8(name), ec) && !FileHolds(folder / PathFromUtf8(name), library))
@@ -133,6 +133,17 @@ std::string FileNames::Mini(uint32_t index, const std::string& label)
     std::snprintf(prefix, sizeof(prefix), "%04u ", static_cast<unsigned>(index));
 
     return Unique(prefix + SafeName(label), mini_extension_);
+}
+
+std::string FileNames::NumberedMini(uint32_t number, int digits, const std::string& title)
+{
+    std::string prefix = std::to_string(number);
+    if (static_cast<int>(prefix.size()) < digits)
+    {
+        prefix.insert(0, static_cast<std::size_t>(digits) - prefix.size(), '0');
+    }
+
+    return Unique(prefix + " " + title, mini_extension_);
 }
 
 std::string FileNames::Unique(const std::string& stem, const std::string& extension)

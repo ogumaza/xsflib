@@ -36,7 +36,7 @@ using xsflib::testing::ZipArchiveEntry;
 constexpr uint8_t kDeflated[] = {0xAB, 0xA8, 0xAC, 0x52, 0xA8, 0xC0, 0xC4, 0x5C, 0x00};
 constexpr char kInflated[] = "xyz xyz xyz xyz xyz xyz\n";
 
-// An empty file, deflated: one fixed Huffman block that holds only its end code.
+// An empty file, deflated: one fixed Huffman block that contains only its end code.
 constexpr uint8_t kDeflatedEmpty[] = {0x03, 0x00};
 
 // The chips of a game of two chips.
@@ -114,7 +114,7 @@ void TestBuildImage()
 void TestNameTheProgram()
 {
     ZipArchiveEntry entry = StoredEntry("a.bin", {1, 2, 3, 4});
-    entry.method = 12; // bzip2, which the reader doesn't read.
+    entry.method = 12; // bzip2: the reader doesn't read it.
     const std::vector<uint8_t> zip = ZipArchive({entry});
 
     std::vector<ZipEntry> entries;

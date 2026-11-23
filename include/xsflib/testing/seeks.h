@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 
 // Checks of the seeks in a whole track against an uninterrupted render of it: the seeks of a Playback, the reads and
-// seeks while a RenderAhead renders the track ahead, and a player's snapshots. A test that includes this header links
-// xsflib::player.
+// seeks while a RenderAhead renders the track ahead, and the snapshots of a player. A test that includes this header
+// links xsflib::player.
 
 #pragma once
 
@@ -60,8 +60,8 @@ inline double Milliseconds(std::chrono::steady_clock::duration duration)
 // Checks the seeks of `playback`, a Playback that has just started, against `expected`, the whole output of an
 // uninterrupted render of the same track. A render to the end has to give `expected`. A playback that takes snapshots
 // takes them in that render. Then each seek to one of SeekTargets has to land at its frame, or at the end of the track,
-// and the next kFramesAfterSeek frames have to be those of `expected`. `what` names the case in the failures. The
-// count of snapshots and the times of the seeks go to stderr.
+// and the next kFramesAfterSeek frames have to be those of `expected`. `what` names the case in the failures. The count
+// of snapshots and the times of the seeks go to stderr.
 template <typename Playback>
 void CheckSeeking(Playback& playback, const std::vector<int16_t>& expected, const std::string& what)
 {
@@ -96,8 +96,8 @@ void CheckSeeking(Playback& playback, const std::vector<int16_t>& expected, cons
 
 // Checks rendering ahead of `playback`, a Playback that has just started, against `expected`, the whole output of an
 // uninterrupted render of the same track. The buffer holds at most `keep` frames. The reads follow a seek ahead of the
-// buffer, a seek back while the worker renders towards a target, a seek within the buffer and one before it, and then
-// a seek to each of SeekTargets. After each seek, the frames read have to be those of `expected`. `what` names the case
+// buffer, a seek back while the worker renders towards a target, a seek within the buffer and one before it, and then a
+// seek to each of SeekTargets. After each seek, the frames read have to be those of `expected`. `what` names the case
 // in the failures. The time that the checks took and the frames in the buffer at the end go to stderr.
 template <typename Player>
 void CheckRenderAhead(std::unique_ptr<player::Playback<Player>> playback, const std::vector<int16_t>& expected,
@@ -206,12 +206,12 @@ void CheckRenderAheadOfSet(const player::PlaybackOptions<Player>& options, uint6
 }
 
 // Checks the snapshots of `player` against `reference`, two players that have just started the same track. `reference`
-// renders `frames` frames without a break. `player` renders them too. It takes a snapshot at 30 % of them and one at
-// 60 %, the second on top of the first. Taking them mustn't change the output. Restoring each has to give the output
-// from its frame on, and so does restoring the first again and taking a snapshot after that. A restarted player has to
-// refuse an earlier run's snapshot. With `other_player_refuses`, `reference` has to refuse a snapshot of `player` too.
-// The renders ask for `block` frames at a time. `what` names the case in the failures. The times that the snapshots
-// took go to stderr.
+// renders `frames` frames without a break. `player` renders them too. It takes a snapshot at 30 percent of them and one
+// at 60 percent, the second on top of the first. Taking them mustn't change the output. Restoring each has to give the
+// output from its frame on, and so does restoring the first again and taking a snapshot after that. A restarted player
+// has to refuse a snapshot of an earlier run. With `other_player_refuses`, `reference` has to refuse a snapshot of
+// `player` too. The renders ask for `block` frames at a time. `what` names the case in the failures. The times that the
+// snapshots took go to stderr.
 template <typename Player>
 void CheckSnapshots(Player& reference, Player& player, std::size_t frames, const std::string& what,
                     bool other_player_refuses, std::size_t block = 1024)

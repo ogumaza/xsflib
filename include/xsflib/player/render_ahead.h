@@ -9,11 +9,11 @@
 // one core busy until it reaches the end of the track or the buffer limit. Buffered audio uses about 7.3 MiB per minute
 // at 32,000 Hz.
 //
-// Playback starts after a pre-roll. After the start and after each seek, Read waits until the pre-roll's frames are
-// buffered ahead of the read position, or until the track ends or fails. Playback then starts with a few seconds of
+// Playback starts after a pre-roll. After the start and after each seek, Read waits until the frames of the pre-roll
+// are buffered ahead of the read position, or until the track ends or fails. Playback then starts with a few seconds of
 // lead. Without the pre-roll, the lead would start at one chunk. A slow second early in a track could then run the
-// program's output dry, even in a track that renders faster than real time on average. A seek into audio that is
-// already buffered, with the pre-roll's length after it, is still instant.
+// output of the program dry, even in a track that renders faster than real time on average. A seek into audio that is
+// already buffered, with the length of the pre-roll after it, is still instant.
 //
 // A foobar2000 component or an XMPlay plugin reads the buffer on its decoding thread.
 
@@ -100,8 +100,9 @@ public:
     // the current block.
     ~RenderAhead();
 
-    // The buffer limit at `sample_rate`: 10 minutes plus a 10-second fade, enough for the longest track that the rip
-    // tools' length analysis produces. That's about 75 MiB at 32,000 Hz.
+    // The buffer limit at `sample_rate`: 10 minutes plus a 10-second fade, enough for the longest track that the length
+    // analysis gives under its default limit (rip::LengthRules::max_ms). A longer track, from a measure under the long
+    // limit, keeps its snapshots. The buffer is about 75 MiB at 32,000 Hz.
     static constexpr uint64_t KeepFrames(int sample_rate)
     {
         return 610 * static_cast<uint64_t>(sample_rate);
@@ -133,7 +134,7 @@ public:
     Kept GetKept() const;
 
 private:
-    // A Playback as the worker's source.
+    // A Playback as the source of the worker.
     template <typename Player>
     class PlaybackSource final : public Source
     {
@@ -228,7 +229,7 @@ private:
 
     // Checks whether `frames` more fit once DropBehind has discarded what it can. The buffer may hold at most keep_ +
     // block_ + one chunk. Rendering on while fewer than keep_ frames are ahead of the read position stays within that.
-    // A backward seek while a chunk is rendering can leave fewer blocks to discard, though. The worker then holds the
+    // A backward seek while a chunk is rendering can leave fewer blocks to discard, though. The worker then keeps the
     // chunk until the reader advances.
     bool HasRoom(std::size_t frames) const;
 
@@ -252,7 +253,7 @@ private:
     bool done_ = false; // the worker has exited
     std::string error_;
 
-    // Changed with mutex_ held, and read without it by a seek's abort check.
+    // Changed with mutex_ held, and read without it by the abort check of a seek.
     std::atomic<uint64_t> seeks_{0}; // counts Seek calls
     std::atomic<bool> stop_{false};
 

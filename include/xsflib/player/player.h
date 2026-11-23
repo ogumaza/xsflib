@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: MIT
 
-// The framework of a format's Player, PlayerBase. It holds what every player has: the set, the state, the error and the
-// counts of samples. PlayerBase loads a set, starts the sound and runs it a step at a time with the failures caught,
-// renders from the samples that the sound's source produces, detects the end of the sound, and takes and restores
-// snapshots. A format's Player derives from PlayerBase<Player, Set> and makes it a friend. The Player's source is the
-// console's emulation or model that plays the sound. The Player provides:
+// The framework of the Player of a format, PlayerBase. It contains what every player has: the set, the state, the error
+// and the counts of samples. PlayerBase loads a set, starts the sound and runs it a step at a time with the failures
+// caught, renders from the samples that the source of the sound produces, detects the end of the sound, and takes and
+// restores snapshots. The Player of a format derives from PlayerBase<Player, Set> and makes it a friend. The source of
+// the Player is the emulation or the model of the console that plays the sound. The Player provides:
 //
-//   static LoadFile         (path, reader, set) -> std::optional<std::string>, the loader's error
+//   static LoadFile         (path, reader, set) -> std::optional<std::string>, the error of the loader
 //   kNotPlayable            the error for a set with nothing to play ("no process or archive descriptor")
 //   kStartFailure           the start of the message for a start that threw ("emulation failed: ")
 //   kStepFailure            the start of the message for a step that threw
 //   Unload()                releases the source of the previous set. Load calls it before it takes a new set.
 //   Playable() const        whether the set has something the player can play
-//   StartSource()           starts the sound's source, and returns false after calling Fail. It may throw.
+//   StartSource()           starts the source of the sound, and returns false after calling Fail. It may throw.
 //   RunStep()               runs the source one step. The step adds samples to Output(). Returns false after calling
 //                           Fail. It may throw.
 //   Finished()              whether the sound has finished. Render checks it after each step.
@@ -25,12 +25,12 @@
 //   EmulatedCycles()        RunUntilSoundPlays
 //
 // A player with snapshots declares `using Snapshot = xsflib::player::Snapshot<SourceSnapshot>;`. SourceSnapshot is the
-// source's part of a snapshot. The player also provides:
+// part of a snapshot for the source. The player also provides:
 //
-//   SaveSource(previous)    -> std::shared_ptr<const SourceSnapshot>, the source's part, sharing what it can with
+//   SaveSource(previous)    -> std::shared_ptr<const SourceSnapshot>, the part for the source, sharing what it can with
 //                           `previous` (or nullptr). Returns nullptr when there's nothing to save. It may throw.
 //   CanRestore(source)      whether the part `source` points at fits the current source
-//   RestoreSource(source)   restores the source's part. It may throw.
+//   RestoreSource(source)   restores the part for the source. It may throw.
 //
 // The helpers in modes.h implement these hooks for a player with an archive mode and a game mode.
 
@@ -59,15 +59,16 @@ enum class State
     kError,
 };
 
-// The values of a game-mode driver's status word (DriverStatus, for PlayerBase::RunUntilSoundPlays).
+// The values of the status word of a game-mode driver (DriverStatus, for PlayerBase::RunUntilSoundPlays).
 inline constexpr uint32_t kDriverBooting = 0;          // the game boots
 inline constexpr uint32_t kDriverPlaying = 1;          // the sound plays
 inline constexpr uint32_t kDriverFinished = 2;         // the sound has finished
 inline constexpr uint32_t kDriverFailed = 0x80000000u; // bit 31: a step of the driver failed
 inline constexpr uint32_t kDriverFailedStep = 0xff;    // with kDriverFailed, the bits that give the failed step
 
-// A snapshot of a player between steps: the player's state, the samples produced but not handed out yet, and the
-// source's part. Only the player that took it can restore it, and only before that player's next Start.
+// A snapshot of a player between steps: the state of the player, the samples produced but not handed out yet, and the
+// part that the source saves. Only the player that took it can restore it, and only before the next Start of that
+// player.
 template <typename SourceSnapshot>
 struct Snapshot
 {
@@ -117,7 +118,7 @@ public:
     // Starts the sound. Can be called again to restart from the beginning.
     bool Start()
     {
-        // The source's failures arrive as exceptions.
+        // The failures of the source arrive as exceptions.
         try
         {
             run_++;
@@ -208,7 +209,7 @@ public:
         return error_;
     }
 
-    // The tags of the set's top-level file.
+    // The tags of the top-level file of the set.
     const psf::Tags& GetTags() const
     {
         return set_.tags;
@@ -231,13 +232,24 @@ public:
         return psf::TagTimeMs(set_.tags, "fade");
     }
 
-    // The volume tag's factor, or 1.0 without one.
+    // The times of the loop tags in milliseconds: the start of the loop and one pass, or -1 if untagged.
+    long long LoopStartMs() const
+    {
+        return psf::TagTimeMs(set_.tags, "loop_start");
+    }
+
+    long long LoopLengthMs() const
+    {
+        return psf::TagTimeMs(set_.tags, "loop_length");
+    }
+
+    // The factor of the volume tag, or 1.0 without one.
     double Volume() const
     {
         return psf::TagVolume(set_.tags);
     }
 
-    // Takes a snapshot that shares what it can with `previous`, best the latest snapshot. Returns nullptr when the
+    // Takes a snapshot that shares what it can with `previous`, ideally the latest snapshot. Returns nullptr when the
     // player isn't playing, or when saving fails. The player then goes on as it was. Only for a player with snapshots.
     template <typename D = Derived>
     std::shared_ptr<const typename D::Snapshot> Save(const typename D::Snapshot* previous = nullptr)
@@ -266,7 +278,7 @@ public:
         }
         catch (const std::exception&)
         {
-            // Saving only reads the source's state. Playback can go on without the snapshot.
+            // Saving only reads the state of the source. Playback can go on without the snapshot.
             return nullptr;
         }
 
@@ -317,7 +329,7 @@ protected:
         return false;
     }
 
-    // Runs the source one step. A step that throws fails with kStepFailure and the exception's message.
+    // Runs the source one step. A step that throws fails with kStepFailure and the message of the exception.
     bool Step()
     {
         try

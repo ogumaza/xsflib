@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 
 // Unit tests for the snapshot hooks of a player with two modes (xsflib/player/modes.h): the snapshot of the source that
-// plays, the earlier snapshot that each save gets, a source whose Save returns its snapshot by value, which snapshots
-// fit the source that plays, and the restore of each mode.
+// plays, the earlier snapshot that each save gets, a source whose Save returns its snapshot by value, the snapshots
+// that fit the source that plays, and the restore of each mode.
 
 #include <memory>
 

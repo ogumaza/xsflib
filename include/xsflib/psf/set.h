@@ -1,24 +1,24 @@
 // SPDX-License-Identifier: MIT
 
-// A set of PSF files: a file with its _lib/_libN chain. The loader is a template on the format's traits. A format
-// copies the set's files into its programs, or holds each of them once (see streaming.h). The traits provide:
+// A set of PSF files: a file with its _lib/_libN chain. The loader is a template on the traits of the format. A format
+// copies the files of the set into its programs, or keeps each of them once (see streaming.h). The traits provide:
 //
-//   using ProcessDescriptor   game mode's descriptor: static Parse(reserved) -> std::optional<ProcessDescriptor>, and
-//                             Check() const -> std::optional<std::string>, the reason a version 1 player rejects it;
-//                             or void for a format without game mode
-//   using ArchiveDescriptor   archive mode's descriptor, the same way, or void for a format without archive mode
-//   kPsfVersion               the format's PSF version byte
-//   kName                     the format's name ("zsf"), in "not a zsf file"; or kFile, the whole phrase with its
+//   using ProcessDescriptor   the descriptor of game mode: static Parse(reserved) -> std::optional<ProcessDescriptor>,
+//                             and Check() const -> std::optional<std::string>, the reason a version 1 player rejects
+//                             it; or void for a format without game mode
+//   using ArchiveDescriptor   the descriptor of archive mode, the same way, or void for a format without archive mode
+//   kPsfVersion               the PSF version byte of the format
+//   kName                     the name of the format ("zsf"), in "not a zsf file"; or kFile, the whole phrase with its
 //                             article, for a name that takes "an" ("an xyz file")
-//   kDriverBlock              where game mode's driver keeps its parameter block (DriverBlockLayout), for a format
+//   kDriverBlock              where the driver of game mode keeps its parameter block (DriverBlockLayout), for a format
 //                             that copies its files
-//   kStreaming                true for a format that holds each file once. The loader then reads a file's program,
-//                             straight into its chunks, after the file's _lib. Such a format has no MEM chunks and no
-//                             driver block. Every set of the format selects a sound. Without kStreaming, a format
+//   kStreaming                true for a format that keeps each file once. The loader then reads the program of a file
+//                             straight into its chunks, after the _lib of the file. Such a format has no MEM chunks and
+//                             no driver block. Every set of the format selects a sound. Without kStreaming, a format
 //                             copies.
 //
-// The loader walks the set's files with WalkSet. A loader of another kind can walk a set with it too: WalkSet takes a
-// callback that parses each file and one that adds it to the set.
+// The loader walks the files of the set with WalkSet. A loader of another kind can walk a set with it too: WalkSet
+// takes a callback that parses each file and one that adds it to the set.
 
 #pragma once
 
@@ -44,14 +44,14 @@ constexpr bool kHasGameMode = !std::is_void_v<typename Format::ProcessDescriptor
 template <typename Format>
 constexpr bool kHasArchiveMode = !std::is_void_v<typename Format::ArchiveDescriptor>;
 
-// Whether a format holds each of a set's files once (see streaming.h).
+// Whether a format keeps each file of a set once (see streaming.h).
 template <typename Format>
 constexpr bool kStreaming = requires { requires Format::kStreaming; };
 
 namespace detail
 {
 
-// The descriptor of a mode that a format doesn't have. A set of such a format never holds one.
+// The descriptor of a mode that a format doesn't have. A set of such a format never contains one.
 struct NoProcess
 {
 };
@@ -60,7 +60,7 @@ struct NoArchive
 {
 };
 
-// "a zsf file", or the format's whole phrase (kFile).
+// "a zsf file", or the whole phrase of the format (kFile).
 template <typename Format>
 std::string AFileOf()
 {
@@ -89,7 +89,7 @@ using ArchiveDescriptorOf =
 template <typename Format>
 struct LoadedSet
 {
-    // The data of the file at `path` among the set's FILE chunks, or nullptr if there's none (see FindFile).
+    // The data of the file at `path` among the FILE chunks of the set, or nullptr if there's none (see FindFile).
     const std::vector<uint8_t>* File(const std::string& path) const
     {
         return FindFile(files, path);
@@ -114,7 +114,7 @@ struct LoadedSet
     std::vector<std::string> sources; // files loaded, in order (for diagnostics)
 };
 
-// The limits of a walk over a set's files (WalkSet), and the errors of a set past them.
+// The limits of a walk over the files of a set (WalkSet), and the errors of a set past them.
 struct WalkRules
 {
     // The error for a file more than kMaxLibDepth library tags down from the first file.
@@ -131,7 +131,7 @@ struct WalkRules
 namespace detail
 {
 
-// What a walk over a set's files uses at every level (see WalkSet).
+// What a walk over the files of a set uses at every level (see WalkSet).
 template <typename Parse, typename Add>
 struct SetWalk
 {
@@ -173,7 +173,7 @@ std::optional<std::string> WalkFile(const std::string& path, int depth, File& fi
         return err;
     }
 
-    // The file's _lib loads before the file.
+    // The _lib of the file loads before the file.
     const std::string dir = DirectoryOf(path, walk.separators);
     auto lib = file.tags.find("_lib");
     if (lib != file.tags.end() && !lib->second.empty())
@@ -195,7 +195,7 @@ std::optional<std::string> WalkFile(const std::string& path, int depth, File& fi
         walk.files++;
     }
 
-    // The file's _lib2, _lib3 and on load after the file.
+    // The _lib2, _lib3 and on of the file load after the file.
     for (int n = 2;; n++)
     {
         auto it = file.tags.find("_lib" + std::to_string(n));
@@ -222,18 +222,18 @@ std::optional<std::string> WalkFile(const std::string& path, int depth, File& fi
 
 } // namespace detail
 
-// Walks the file at `path` and the libraries that its _lib tags name, in loading order: first its _lib with that
-// library's chain, then the file itself, then its _lib2, _lib3 and on, each with its chain. An empty _lib or _libN
+// Walks the file at `path` and the libraries that its _lib tags name, in loading order: first its _lib with the chain
+// of that library, then the file itself, then its _lib2, _lib3 and on, each with its chain. An empty _lib or _libN
 // names no library. The numbers end before the first one that the file doesn't name. Paths in _lib tags are relative to
 // the directory of the file that names them: its path up to the last of `separators`.
 //
-// `reader` reads each file. A File has the file's tags in `tags`. `parse(path, data, depth, file)` parses the bytes
-// `data` of the file at `path` into `file`. `add(path, data, depth, file)` adds the file to the set once the file's
-// _lib has loaded. `depth` counts the library tags that led to the file. The file at `path` has depth 0. Its File is
-// `top`. Each callback returns an error or nothing. The first error stops the walk. WalkSet returns it.
+// `reader` reads each file. A File has the tags of the file in `tags`. `parse(path, data, depth, file)` parses the
+// bytes `data` of the file at `path` into `file`. `add(path, data, depth, file)` adds the file to the set once the _lib
+// of the file has loaded. `depth` counts the library tags that led to the file. The file at `path` has depth 0. Its
+// File is `top`. Each callback returns an error or nothing. The first error stops the walk. WalkSet returns it.
 //
 // A walk also stops with an error at a file more than kMaxLibDepth library tags down, at a set of more than
-// kMaxSetFiles files (see WalkRules), and at a file that `reader` can't read: "can't read" and the file's path.
+// kMaxSetFiles files (see WalkRules), and at a file that `reader` can't read: "can't read" and the path of the file.
 template <typename File, typename Parse, typename Add>
 std::optional<std::string> WalkSet(const std::string& path, const FileReader& reader, std::string_view separators,
                                    File& top, const Parse& parse, const Add& add, const WalkRules& rules = {})
@@ -271,8 +271,8 @@ std::optional<std::string> ReadChunks(const std::string& path, const std::vector
     return std::nullopt;
 }
 
-// Adds a file's chunks to the set, after those of the files loaded before it. A file that selects sounds replaces the
-// set's sounds, the whole list.
+// Adds the chunks of a file to the set, after those of the files loaded before it. A file that selects sounds replaces
+// the sounds of the set, the whole list.
 template <typename Format>
 void AddChunks(ProgramChunks& chunks, LoadedSet<Format>& out)
 {
@@ -293,9 +293,9 @@ void AddChunks(ProgramChunks& chunks, LoadedSet<Format>& out)
     }
 }
 
-// Takes the descriptor in `reserved` as the set's mode. `reserved` is the reserved area of the file at `path`. The last
-// descriptor in loading order sets the mode. A file that holds neither descriptor leaves the mode as it is. Returns an
-// error when the descriptor fails its check.
+// Takes the descriptor in `reserved` as the mode of the set. `reserved` is the reserved area of the file at `path`. The
+// last descriptor in loading order sets the mode. A file that contains neither descriptor leaves the mode as it is.
+// Returns an error when the descriptor fails its check.
 template <typename Format>
 std::optional<std::string> TakeDescriptor(const std::string& path, const std::vector<uint8_t>& reserved,
                                           LoadedSet<Format>& out)

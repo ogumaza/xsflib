@@ -17,8 +17,8 @@ namespace xsflib::cli
 std::optional<std::string> WriteAudio(const std::string& path, const std::vector<int16_t>& pcm, uint32_t rate);
 
 // Returns the error that WriteAudio would give for `frames` stereo frames because the file that `path` names can't hold
-// them, or nullopt if it can. A WAV file's sizes are 32-bit. It holds a little over 6 hours at 48,000 Hz, and a little
-// over 9 hours at 32,000 Hz.
+// them, or nullopt if it can. The sizes in a WAV file are 32-bit. A WAV file can contain a little over 6 hours at
+// 48,000 Hz, and a little over 9 hours at 32,000 Hz.
 std::optional<std::string> CheckAudioLength(const std::string& path, uint64_t frames);
 
 } // namespace xsflib::cli

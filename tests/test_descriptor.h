@@ -12,8 +12,8 @@
 #include "xsflib/bytes.h"
 #include "xsflib/psf/psf.h"
 
-// A descriptor that a reserved area holds when it starts with `magic`. Its second word is its version. Both words are
-// little-endian. A version 1 player accepts version 1 only.
+// A descriptor that a reserved area contains when it starts with `magic`. Its second word is its version. Both words
+// are little-endian. A version 1 player accepts version 1 only.
 template <uint32_t magic>
 struct TestDescriptor
 {

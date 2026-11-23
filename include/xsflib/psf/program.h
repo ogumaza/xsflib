@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: MIT
 
-// The program of a format that copies a set's files into it: MEM, FILE and SND chunks. Each chunk is padded to a
-// multiple of four bytes. Also what the formats read from a set's memory: their drivers' parameter block.
+// The program of a format that copies the files of a set into it: MEM, FILE and SND chunks. Each chunk is padded to a
+// multiple of four bytes. Also the parameter block that a game-mode driver keeps in the memory of a set.
 //
-// A SND chunk selects the sounds to play: one or more 32-bit little-endian words, each a sound's item id or index, in
-// the order in which a player starts them. A partial word at the chunk's end is skipped. A format that plays one sound
-// at a time takes the first word and ignores the rest.
+// A SND chunk selects the sounds to play: one or more 32-bit little-endian words, each the item id or index of a sound,
+// in the order in which a player starts them. A partial word at the end of the chunk is skipped. A format that plays
+// one sound at a time takes the first word and ignores the rest.
 
 #pragma once
 
@@ -46,11 +46,11 @@ public:
 
     void AddFile(const std::string& path, const std::vector<uint8_t>& data);
 
-    // Selects the sound to play in archive mode (`SND ` chunk): its sound's item id or index.
+    // Selects the sound to play in archive mode (`SND ` chunk): the item id or index of the sound.
     void AddSound(uint32_t sound_id);
 
     // Selects several sounds that play together (a `SND ` chunk with a list), in the order in which a player starts
-    // them. A list of one sound gives AddSound's chunk. Throws std::invalid_argument for an empty list.
+    // them. A list of one sound gives the chunk of AddSound. Throws std::invalid_argument for an empty list.
     void AddSounds(std::span<const uint32_t> sound_ids);
 
     const std::vector<uint8_t>& Data() const
@@ -86,18 +86,19 @@ struct ProgramOptions
 std::optional<std::string> ParseProgram(const std::vector<uint8_t>& program, ProgramChunks& out,
                                         const ProgramOptions& options = {});
 
-// The data of the file at `path` among a set's FILE chunks, or nullptr if there's none. A later chunk replaces an
+// The data of the file at `path` among the FILE chunks of a set, or nullptr if there's none. A later chunk replaces an
 // earlier one. Loading the set follows the same rule.
 const std::vector<uint8_t>* FindFile(const std::vector<FileChunk>& files, const std::string& path);
 
-// The byte that a set's MEM chunks leave at `address`, or nothing if none of them covers it. A later chunk overwrites
-// an earlier one, as in loading.
+// The byte that the MEM chunks of a set leave at `address`, or nothing if none of them covers it. A later chunk
+// overwrites an earlier one, as in loading.
 std::optional<uint8_t> LoadedByte(const std::vector<MemChunk>& memory, uint32_t address);
 
-// The word that a set's MEM chunks leave at `address`, in the guest's byte order.
+// The word that the MEM chunks of a set leave at `address`, in the byte order of the guest.
 std::optional<uint32_t> LoadedWord(const std::vector<MemChunk>& memory, uint32_t address, bool big_endian);
 
-// Where a format's game-mode driver keeps its parameter block, and what a player of the format's version 1 accepts.
+// Where the game-mode driver of a format keeps its parameter block, and which blocks a player of version 1 of the
+// format accepts.
 struct DriverBlockLayout
 {
     uint32_t address = 0;
@@ -111,13 +112,13 @@ struct DriverBlockLayout
     uint32_t version_offset = 0x04;
     bool big_endian = false;
 
-    // The offset of the block's output mode, for a format whose version 1 plays one output mode, and that mode.
+    // The offset of the output mode in the block, for a format whose version 1 plays one output mode, and that mode.
     std::optional<uint32_t> output_mode_offset = std::nullopt;
     uint32_t output_mode = 0;
 };
 
 // Returns why a version 1 player can't play a game-mode set with this driver block, or nothing if it can. A set without
-// the block (no magic at its address) passes: it doesn't use the format's driver.
+// the block (no magic at its address) passes: it doesn't use the driver of the format.
 std::optional<std::string> CheckDriverBlock(const std::vector<MemChunk>& memory, const DriverBlockLayout& layout);
 
 } // namespace xsflib::psf

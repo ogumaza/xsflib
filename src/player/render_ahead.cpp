@@ -69,7 +69,7 @@ std::size_t RenderAhead::Read(int16_t* out, std::size_t frames, const std::funct
     while (true)
     {
         // Once the worker handles the latest seek, ended_ and error_ say whether more is coming. The worker stops
-        // rendering at keep_ frames ahead. The pre-roll is at most keep_, so the worker always renders that far.
+        // rendering at keep_ frames ahead. The pre-roll is at most keep_. The worker therefore always renders that far.
         const bool settled = handled_ == seeks_ && read_ >= start_;
         const bool no_more = done_ || (settled && (ended_ || !error_.empty()));
         if (read_ >= start_ && read_ < end_ && (rolling_ || end_ - read_ >= pre_roll_ || no_more))

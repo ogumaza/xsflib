@@ -2,17 +2,19 @@
 
 // Tests Playback (xsflib/player/playback.h) with two test players: one that takes snapshots and one that doesn't. Both
 // render a ramp in which every sample shows the frame it came from. The tests cover the length and fade from the tags,
-// the end of an untagged sound, seeks with and without snapshots, rendering ahead with each player, and a rate that
-// depends on the set.
+// the fade's curve, the end of an untagged sound, seeks with and without snapshots, rendering ahead with each player,
+// and a rate that depends on the set.
 
 #include "xsflib/player/playback.h"
 
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <string>
 #include <vector>
 
+#include "left_samples.h"
 #include "ramp_players.h"
 #include "xsflib/player/render_ahead.h"
 #include "xsflib/testing/check.h"
@@ -30,21 +32,6 @@ namespace
 
 static_assert(!HasSnapshots<RampPlayer>);
 static_assert(HasSnapshots<SnapshotRampPlayer>);
-
-// The left samples of the frames that `read` gives, 64 at a time, until it gives none. `read` is a call that renders,
-// such as Playback::Render.
-template <typename Read>
-std::vector<int16_t> LeftSamples(Read read)
-{
-    const std::vector<int16_t> pcm = xsflib::testing::RenderFrames(read, SIZE_MAX, 64);
-    std::vector<int16_t> left;
-    for (std::size_t i = 0; i < pcm.size(); i += 2)
-    {
-        left.push_back(pcm[i]);
-    }
-
-    return left;
-}
 
 // Renders the rest of `playback` and returns its frames' left samples.
 template <typename Player>
@@ -64,7 +51,85 @@ void TestLengthAndFade()
     Check(playback.HasLengthTag() && playback.LengthFrames() == 1500, "1 s and a 0.5 s fade at 1,000 Hz");
     XSFLIB_REQUIRE(left.size() == 1500);
     Check(left[999] == RampSample(999), "no fade before the fade");
-    Check(left[1250] == RampSample(1250) / 2, "half way through the fade");
+    // Half way through the fade, the gain is 0.5 squared: 1,250 * 0.25 = 312.5. That rounds away from 0.
+    Check(left[1250] == 313, "a quarter of the level half way through the fade");
+    // Three quarters through, the gain is 0.25 squared: 1,375 * 0.0625 = 85.9375.
+    Check(left[1375] == 86, "a sixteenth of the level three quarters through the fade");
+}
+
+// The left samples of a playback of 1 s and a 0.5 s fade at 1,000 Hz, with `options`, and the player's volume.
+std::vector<int16_t> FadeWith(PlaybackOptions<RampPlayer> options, double volume = 1.0)
+{
+    Playback<RampPlayer> playback;
+    playback.Open(1000, options);
+    playback.GetPlayer().volume_ = volume;
+    playback.Start();
+
+    return RenderAll(playback);
+}
+
+// The left samples of FadeWith with the fade's exponent `exponent`.
+std::vector<int16_t> FadeWithExponent(double exponent)
+{
+    PlaybackOptions<RampPlayer> options;
+    options.fade_exponent = exponent;
+
+    return FadeWith(options);
+}
+
+// The fade's exponent sets its curve. The square and the linear fade give exact samples.
+void TestFadeExponent()
+{
+    const std::vector<int16_t> linear = FadeWithExponent(1.0);
+    const std::vector<int16_t> square = FadeWithExponent(2.0);
+    const std::vector<int16_t> cube = FadeWithExponent(3.0);
+
+    XSFLIB_REQUIRE(linear.size() == 1500 && square.size() == 1500 && cube.size() == 1500);
+    Check(square == FadeWith({}), "the square is the default");
+    // A linear fade: 1,250 * 0.5 = 625 and 1,375 * 0.25 = 343.75.
+    Check(linear[999] == 999 && linear[1250] == 625 && linear[1375] == 344, "a linear fade");
+    // Any other exponent: 1,250 * 0.5^3 = 156.25.
+    Check(cube[999] == 999 && cube[1250] == 156, "a cubic fade");
+}
+
+// Playback clamps an exponent outside the range from 0.5 to 4 to the range, and takes the square for a NaN.
+void TestFadeExponentRange()
+{
+    const std::vector<int16_t> steep = FadeWithExponent(10.0);
+    const std::vector<int16_t> shallow = FadeWithExponent(0.1);
+    const std::vector<int16_t> nan = FadeWithExponent(std::nan(""));
+
+    // Half way through the fade: 1,250 * 0.5^4 = 78.125, and 1,250 * 0.5^0.5 = 883.88.
+    Check(steep == FadeWithExponent(4.0) && steep[1250] == 78, "an exponent over 4 plays as 4");
+    Check(shallow == FadeWithExponent(0.5) && shallow[1250] == 884, "an exponent under 0.5 plays as 0.5");
+    Check(nan == FadeWith({}), "a NaN plays as the square");
+}
+
+// The player's volume and the fade multiply.
+void TestVolumeThroughFade()
+{
+    const std::vector<int16_t> left = FadeWith({}, 0.5);
+
+    XSFLIB_REQUIRE(left.size() == 1500);
+    // Before the fade, 999 * 0.5 = 499.5. Half way through it, 1,250 * 0.5 * 0.25 = 156.25.
+    Check(left[999] == 500 && left[1250] == 156, "half the volume, and a quarter of that half way through the fade");
+}
+
+// The last frame of a fade of D frames has the gain (1/D)^2. A fade of 10 frames ends at frame 19,999, where the ramp
+// is 19,999: 19,999 * 0.01 = 199.99.
+void TestLastFrameOfFade()
+{
+    PlaybackOptions<RampPlayer> options;
+    options.length_override_ms = 19990;
+    options.fade_override_ms = 10;
+    Playback<RampPlayer> playback;
+    playback.Open(1000, options);
+    playback.Start();
+
+    const std::vector<int16_t> left = RenderAll(playback);
+
+    XSFLIB_REQUIRE(left.size() == 20000);
+    Check(left[19989] == 19989 && left[19999] == 200, "the last frame of the fade has the gain (1/D)^2");
 }
 
 void TestUntaggedEnd()
@@ -210,7 +275,7 @@ void TestSetRateLength()
           "after the start, the length follows the set's rate");
     XSFLIB_REQUIRE(left.size() == 3000);
     Check(left[1999] == RampSample(1999), "no fade before the fade");
-    Check(left[2500] == RampSample(2500) / 2, "half way through the fade");
+    Check(left[2500] == RampSample(2500) / 4, "a quarter of the level half way through the fade");
 }
 
 // An untagged sound ends half a second at the set's rate after it finishes.
@@ -259,6 +324,10 @@ int main()
     const auto tests = []
     {
         TestLengthAndFade();
+        TestFadeExponent();
+        TestFadeExponentRange();
+        TestVolumeThroughFade();
+        TestLastFrameOfFade();
         TestUntaggedEnd();
         TestTagLength();
         TestSeekWithoutSnapshots();

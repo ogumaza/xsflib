@@ -81,6 +81,31 @@ void TestAppends()
     XSFLIB_CHECK(appended == std::vector<uint8_t>(stored, stored + 6));
 }
 
+// The big-endian appends add the value's bytes, high byte first, after the bytes already in the vector. They write the
+// same bytes as StoreBe16 and StoreBe32.
+void TestBigEndianAppends()
+{
+    std::vector<uint8_t> out = {0xaa};
+
+    AppendBe16(out, 0x1234);
+    AppendBe32(out, 0x89abcdef);
+    AppendBe16(out, 0xffff);
+    AppendBe32(out, 0);
+
+    XSFLIB_CHECK(out == std::vector<uint8_t>({0xaa, 0x12, 0x34, 0x89, 0xab, 0xcd, 0xef, 0xff, 0xff, 0, 0, 0, 0}));
+    XSFLIB_CHECK(LoadBe16(out.data() + 1) == 0x1234 && LoadBe32(out.data() + 3) == 0x89abcdef);
+
+    uint8_t stored[6] = {};
+    StoreBe16(stored, 0xbeef);
+    StoreBe32(stored + 2, 0xfedcba98);
+
+    std::vector<uint8_t> appended;
+    AppendBe16(appended, 0xbeef);
+    AppendBe32(appended, 0xfedcba98);
+
+    XSFLIB_CHECK(appended == std::vector<uint8_t>(stored, stored + 6));
+}
+
 // The same bytes read in each byte order, signed values and floats included.
 void TestByteOrders()
 {
@@ -160,6 +185,7 @@ int main()
     {
         TestLoadsAndStores();
         TestAppends();
+        TestBigEndianAppends();
         TestByteOrders();
         TestBounds();
         TestStringsAndMagic();

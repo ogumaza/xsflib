@@ -23,17 +23,15 @@ namespace xsflib::cli
 namespace
 {
 
-// A WAV file's sizes are 32-bit. The RIFF size counts 36 bytes of headers besides the audio.
-constexpr uint64_t kMaxWavDataBytes = 0xffffffffu - 36;
 constexpr const char* kWavTooLong = "a WAV file can't hold 4 GiB of audio; write FLAC instead";
 
-// The FLAC encoder's compression level: the highest of the standard levels.
+// The compression level of the FLAC encoder: the highest of the standard levels.
 constexpr uint32_t kFlacLevel = 8;
 
 // The frames passed to the FLAC encoder in each call.
 constexpr std::size_t kFlacBlockFrames = 8192;
 
-// True if the file name's extension is .flac in any case.
+// True if the extension of the file name is .flac in any case.
 bool IsFlac(const std::string& path)
 {
     return AsciiLower(std::filesystem::path(path).extension().string()) == ".flac";

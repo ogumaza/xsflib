@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-// A tool's jobs spread over threads: RunParallel.
+// The jobs of a tool spread over threads: RunParallel.
 
 #pragma once
 
@@ -14,10 +14,10 @@
 namespace xsflib::cli
 {
 
-// Runs `work(i)` once for each i below `count`, on up to `threads` threads: the caller's thread and up to `threads` - 1
-// more. The i start in increasing order, each on the next thread that is free. `work` must be safe to call from several
-// threads at once. When a thread can't start, the threads that run do the rest. When `work` throws, no further i
-// starts. RunParallel then rethrows the first exception once every thread has stopped.
+// Runs `work(i)` once for each i below `count`, on up to `threads` threads: the thread of the caller and up to
+// `threads` - 1 more. The i start in increasing order, each on the next thread that is free. `work` must be safe to
+// call from several threads at once. When a thread can't start, the threads that run do the rest. When `work` throws,
+// no further i starts. RunParallel then rethrows the first exception once every thread has stopped.
 template <typename Work>
 void RunParallel(std::size_t count, unsigned threads, const Work& work)
 {

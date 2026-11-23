@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 
 // Unit tests for the framework of a format's Player (xsflib/player/player.h): loading, starting and stepping with their
-// failures, rendering and the end of the sound, the boot of a driver with a status word, the tags' length, fade and
-// volume, and snapshots.
+// failures, rendering and the end of the sound, the boot of a driver with a status word, the tags' length, fade, loop
+// and volume, and snapshots.
 
 #include <algorithm>
 #include <cstddef>
@@ -67,6 +67,8 @@ private:
 
         set.steps = static_cast<int>(data.size());
         set.tags["length"] = "1.5";
+        set.tags["loop_start"] = "0:00.250";
+        set.tags["loop_length"] = "1:00.000";
 
         return std::nullopt;
     }
@@ -215,6 +217,7 @@ void TestLoadAndRender()
     XSFLIB_CHECK(player.Load("song", reader));
     XSFLIB_CHECK(player.unloads_ == 1 && player.GetState() == TestPlayer::State::kIdle && player.Error().empty());
     XSFLIB_CHECK(player.LengthMs() == 1500 && player.FadeMs() == -1 && player.Volume() == 1.0);
+    XSFLIB_CHECK(player.LoopStartMs() == 250 && player.LoopLengthMs() == 60000);
     XSFLIB_CHECK(player.GetLoadedSet().steps == 4 && player.GetTags().at("length") == "1.5");
 
     // Rendering before the start gives silence.

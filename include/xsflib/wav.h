@@ -16,14 +16,18 @@
 namespace xsflib
 {
 
-// The format tags of a WAV file's format chunk: PCM samples and IEEE float samples.
+// The format tags in the format chunk of a WAV file: PCM samples and IEEE float samples.
 inline constexpr uint16_t kWavPcm = 1;
 inline constexpr uint16_t kWavFloat = 3;
 
-// The 44 bytes that start a WAV file: the RIFF header, the format chunk and the data chunk's header. The data chunk
-// holds `data_bytes` bytes of samples of `bits` bits each, `channels` channels interleaved, at `rate` frames a second.
-// `format_tag` is kWavPcm or kWavFloat, and `bits` is a multiple of 8. A WAV file's sizes are 32-bit. `data_bytes` can
-// be up to 2^32 - 37.
+// The most bytes of samples that a WAV file can contain. The sizes in a WAV file are 32-bit. The RIFF size counts 36
+// bytes of headers besides the samples.
+inline constexpr uint64_t kMaxWavDataBytes = 0xFFFFFFFFu - 36;
+
+// The 44 bytes that start a WAV file: the RIFF header, the format chunk and the header of the data chunk. The data
+// chunk contains `data_bytes` bytes of samples of `bits` bits each, `channels` channels interleaved, at `rate` frames a
+// second. `format_tag` is kWavPcm or kWavFloat, and `bits` is a multiple of 8. `data_bytes` can be up to
+// kMaxWavDataBytes.
 inline std::array<uint8_t, 44> WavHeader(uint16_t format_tag, uint16_t channels, uint32_t rate, uint16_t bits,
                                          uint32_t data_bytes)
 {
@@ -47,8 +51,8 @@ inline std::array<uint8_t, 44> WavHeader(uint16_t format_tag, uint16_t channels,
     return header;
 }
 
-// A WAV file of `samples`: 16-bit PCM, `channels` channels interleaved, at `rate` frames a second. A WAV file's sizes
-// are 32-bit. `samples` can take up to 2^32 - 37 bytes.
+// A WAV file of `samples`: 16-bit PCM, `channels` channels interleaved, at `rate` frames a second. `samples` can be up
+// to kMaxWavDataBytes bytes long.
 inline std::vector<uint8_t> WavFile(std::span<const int16_t> samples, uint16_t channels, uint32_t rate)
 {
     const auto data_bytes = static_cast<uint32_t>(samples.size() * 2);

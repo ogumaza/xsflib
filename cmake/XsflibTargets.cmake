@@ -2,6 +2,8 @@
 
 # How each of xsflib's libraries and tests is built.
 
+include(CheckCXXCompilerFlag)
+
 # Sets `variable` to the options that make every build compute the same floats. Fused multiply-add contraction is off.
 # On CPUs with FMA, such as Apple Silicon, Clang contracts by default. MSVC's /fp:precise doesn't. On 32-bit x86,
 # floating point uses SSE2, not the x87 unit and its extra precision. clang-cl takes MSVC's options but is Clang
@@ -19,6 +21,21 @@ function(xsflib_float_options variable)
         if (CMAKE_SIZEOF_VOID_P EQUAL 4 AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(i.86|x86|x86_64|AMD64)$")
             list(APPEND options -msse2 -mfpmath=sse)
         endif()
+    endif()
+
+    set(${variable} ${options} PARENT_SCOPE)
+endfunction()
+
+# Sets `variable` to the options that turn off the warnings that xsflib keeps off. A designated initializer names only
+# the fields that differ from their defaults, and some defaults aren't zero. Initializers that named every field would
+# repeat those defaults, and the copies could drift from them. Clang 19 and later warn about each field left out under
+# -Wextra, and clang-cl under /W4. Every compiler that accepts -Wmissing-designated-field-initializers gets the option
+# that turns it off. xsflib_set_flags and both modes of xsflib_project use them.
+function(xsflib_warning_options variable)
+    set(options "")
+    check_cxx_compiler_flag(-Wmissing-designated-field-initializers XSFLIB_WARNS_DESIGNATED_FIELDS)
+    if (XSFLIB_WARNS_DESIGNATED_FIELDS)
+        list(APPEND options -Wno-missing-designated-field-initializers)
     endif()
 
     set(${variable} ${options} PARENT_SCOPE)
@@ -50,12 +67,8 @@ function(xsflib_set_flags target)
         target_compile_options(${target} PRIVATE -Wall -Wextra)
     endif()
 
-    # A designated initializer names only the fields that differ from their defaults, and some defaults aren't zero.
-    # Initializers that named every field would repeat those defaults, and the copies could drift from them. Under
-    # clang-cl, /W4 includes -Wmissing-designated-field-initializers from clang 19 on. The warning is off there.
-    if (MSVC AND CMAKE_CXX_COMPILER_ID STREQUAL "Clang" AND CMAKE_CXX_COMPILER_VERSION VERSION_GREATER_EQUAL 19)
-        target_compile_options(${target} PRIVATE -Wno-missing-designated-field-initializers)
-    endif()
+    xsflib_warning_options(warning_options)
+    target_compile_options(${target} PRIVATE ${warning_options})
 
     xsflib_float_options(float_options)
     target_compile_options(${target} PRIVATE ${float_options})

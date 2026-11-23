@@ -22,9 +22,9 @@
 namespace xsflib::testing
 {
 
-// Decodes a FLAC stream of 16-bit stereo at `rate` samples a second into interleaved samples. Throws
-// std::runtime_error if `bytes` aren't such a stream, or if the samples don't match the MD5 signature of the stream.
-// `name` names the stream in the error.
+// Decodes a FLAC stream of 16-bit stereo at `rate` samples a second into interleaved samples. Throws std::runtime_error
+// if `bytes` aren't such a stream, or if the samples don't match the MD5 signature of the stream. `name` names the
+// stream in the error.
 inline std::vector<int16_t> DecodeFlac(std::span<const uint8_t> bytes, uint32_t rate, const std::string& name)
 {
     struct Decoding
@@ -46,11 +46,13 @@ inline std::vector<int16_t> DecodeFlac(std::span<const uint8_t> bytes, uint32_t 
         {
             std::memcpy(buffer, d.bytes.data() + d.at, count);
         }
+
         d.at += count;
         *size = count;
 
         return count == 0 ? FLAC__STREAM_DECODER_READ_STATUS_END_OF_STREAM : FLAC__STREAM_DECODER_READ_STATUS_CONTINUE;
     };
+
     const auto write = [](const FLAC__StreamDecoder*, const FLAC__Frame* frame, const FLAC__int32* const buffer[],
                           void* client) -> FLAC__StreamDecoderWriteStatus
     {
@@ -69,6 +71,7 @@ inline std::vector<int16_t> DecodeFlac(std::span<const uint8_t> bytes, uint32_t 
 
         return FLAC__STREAM_DECODER_WRITE_STATUS_CONTINUE;
     };
+
     const auto error = [](const FLAC__StreamDecoder*, FLAC__StreamDecoderErrorStatus, void* client)
     {
         static_cast<Decoding*>(client)->bad = true;
@@ -79,6 +82,7 @@ inline std::vector<int16_t> DecodeFlac(std::span<const uint8_t> bytes, uint32_t 
     {
         FLAC__stream_decoder_set_md5_checking(decoder, true);
     }
+
     bool decoded = decoder != nullptr &&
                    FLAC__stream_decoder_init_stream(decoder, read, nullptr, nullptr, nullptr, nullptr, write, nullptr,
                                                     error, &decoding) == FLAC__STREAM_DECODER_INIT_STATUS_OK &&

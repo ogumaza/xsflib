@@ -114,7 +114,7 @@ int ReadExponent(std::string_view text, std::size_t& at)
 // `digits` times ten to the power `exponent`.
 double ScaleByPowerOfTen(uint64_t digits, int exponent)
 {
-    // While the digits fit in a double's 53 bits and the power of ten is at most 10^22, both are exact. One
+    // While the digits fit in the 53 bits of a double and the power of ten is at most 10^22, both are exact. One
     // multiplication or division then rounds the value once, to what std::strtod gives. Longer numbers and larger
     // exponents round more than once. They can differ from std::strtod in the last bit.
     constexpr std::array<double, 23> kPowersOfTen = {1e0,  1e1,  1e2,  1e3,  1e4,  1e5,  1e6,  1e7,
@@ -154,7 +154,7 @@ std::optional<int64_t> ParseInteger(std::string_view text, const IntegerRules& r
 
     if (rules.c_rules)
     {
-        // std::strtoll reads up to a null character. It holds a number that's too large to 64 bits.
+        // std::strtoll reads up to a null character. A number that doesn't fit in 64 bits gives LLONG_MAX or LLONG_MIN.
         const std::string terminated(text);
         char* end = nullptr;
         const long long value = std::strtoll(terminated.c_str(), &end, rules.base);

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 
 // Unit tests for the PSF container (xsflib/psf/psf.h): times, decimal numbers, writing and parsing files, the parsing
-// options, tags, the tag helpers of the plugin templates (xsflib/psf/plugin_tags.h) and the variables tag.
+// options, tags, the tag helpers of the plugin templates (xsflib/psf/plugin_tags.h), the variables tag and the ratio
+// tags.
 
 #include "xsflib/psf/psf.h"
 
@@ -201,11 +202,12 @@ void TestTagParsing()
     XSFLIB_CHECK(psf.tags["comment"] == "a\nb");
 }
 
-// The tags that aren't metadata: the libraries, length, fade, volume and utf8.
+// The tags that aren't metadata: the libraries, length, fade, the loop's start and length, volume and utf8.
 void TestSystemTags()
 {
     XSFLIB_CHECK(IsSystemTag("_lib") && IsSystemTag("_lib2") && IsSystemTag("_lib10"));
     XSFLIB_CHECK(IsSystemTag("length") && IsSystemTag("fade") && IsSystemTag("volume") && IsSystemTag("utf8"));
+    XSFLIB_CHECK(IsSystemTag("loop_start") && IsSystemTag("loop_length"));
     XSFLIB_CHECK(!IsSystemTag("title") && !IsSystemTag("game") && !IsSystemTag(""));
 }
 
@@ -333,6 +335,23 @@ void TestVariables()
         (ParseVariables(FormatVariables({{0, 1}, {16, -5}, {31, 300}})) == Variables{{0, 1}, {16, -5}, {31, 300}}));
 }
 
+void TestRatio()
+{
+    // From 0.0625 to 16, as a tempo or a pitch tag may be.
+    constexpr float kMin = 0.0625f;
+    constexpr float kMax = 16.0f;
+
+    XSFLIB_CHECK(ParseRatio("1.3", kMin, kMax) == 1.3f);
+    XSFLIB_CHECK(ParseRatio(" 1.1625 ", kMin, kMax) == 1.1625f);
+    XSFLIB_CHECK(ParseRatio("2", kMin, kMax) == 2.0f);
+    XSFLIB_CHECK(ParseRatio("16", kMin, kMax) == 16.0f && ParseRatio("0.0625", kMin, kMax) == 0.0625f);
+
+    for (const char* bad : {"", "abc", "-1", "+1", "1e3", "1,5", "1.", ".5", "0.01", "17", "16.01", "0.0624", "0"})
+    {
+        Check(!ParseRatio(bad, kMin, kMax), std::string("'") + bad + "' isn't read");
+    }
+}
+
 } // namespace
 
 int main()
@@ -348,6 +367,7 @@ int main()
         TestPluginTags();
         TestParseOptions();
         TestVariables();
+        TestRatio();
     };
 
     return xsflib::testing::RunTest("psf", tests);

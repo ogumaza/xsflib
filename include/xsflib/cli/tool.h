@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 
-// The main around a command-line tool's run, and the check of the play and rip tools' inputs and the loop over them
-// (see play.h and rip.h). A tool that uses RunTool links xsflib::console. The play and rip tools also share the reading
-// of their command lines (ParseArguments) and the steps of their runs (RunInputs).
+// The main function around the run of a command-line tool, the check of the inputs of the play and rip tools, and the
+// loop over them (see play.h and rip.h). A tool that uses RunTool links xsflib::console. The play and rip tools also
+// share the reading of their command lines (ParseArguments) and the steps of their runs (RunInputs).
 
 #pragma once
 
@@ -22,23 +22,23 @@
 namespace xsflib::cli
 {
 
-// How a tool's main treats the console. The defaults are the play and rip tools' settings.
+// How the main function of a tool sets up the console. The defaults are the settings of the play and rip tools.
 struct ToolConsole
 {
-    // Whether the console's code page comes back when the tool exits (see console::UseUtf8Output).
+    // Whether the code page of the console comes back when the tool exits (see console::UseUtf8Output).
     bool restore_code_page = true;
 
     // Whether stdout is line-buffered (see console::LineBufferOutput).
     bool line_buffered = false;
 
-    // Where the prompt goes when Windows opened a console window for the tool alone, and the prompt's text.
+    // Where the prompt goes when Windows opened a console window for the tool alone, and the text of the prompt.
     std::FILE* prompt_stream = stderr;
     const char* prompt = "\nPress Enter to close this window.";
 };
 
-// A tool's main: sets the console up from `setup`, calls `run`, and keeps open a console window that Windows opened for
-// the tool alone. Returns `run`'s exit code. An error that escapes `run`, an allocation failure during a long run among
-// them, prints its message and gives 1.
+// The main function of a tool: sets the console up from `setup`, calls `run`, and keeps open a console window that
+// Windows opened for the tool alone. Returns the exit code of `run`. An error that escapes `run`, an allocation failure
+// during a long run among them, prints its message and gives 1.
 //
 // On Windows, output to a file or a pipe goes out unbuffered (see console::UnbufferRedirectedOutput). The window waits
 // only while stdin and stdout are the console (see console::WaitInOwnWindow).
@@ -92,10 +92,10 @@ inline bool InputsExist(const std::vector<std::string>& inputs, const char* outp
 }
 
 // Runs `run(input)` on each input in turn, and returns the highest exit code. A failed input doesn't stop the rest.
-// With more than one input, a line with the input's name and a colon comes before its messages. The macOS droplet
-// reports each input from the messages after its line. An input whose canonical path is an earlier input's is skipped.
+// With more than one input, a line with the name of the input and a colon comes before its messages. The macOS droplet
+// reports each input from the messages after its line. An input with the canonical path of an earlier input is skipped.
 // Where the canonical path can't be found, the absolute path without a trailing separator takes its place. An exception
-// from `run` is reported as the input's error.
+// from `run` is reported as an error of the input.
 template <typename Run>
 int RunEachInput(const std::vector<std::string>& inputs, const Run& run)
 {
@@ -170,11 +170,11 @@ private:
 };
 
 // Reads the command line of a play or rip tool. -h and --help print the help to stdout with `usage(stdout)`. --version
-// prints the tool's name and version. `option(a, value)` takes the tool's options. It returns -1 if `a` isn't one of
-// them, 0 when it took `a`, or the exit code after it prints an error. An option whose value is missing gets the error
-// "error: <option> <tool.requires_a_value>". Any other argument that starts with '-' is an unknown option, and the rest
-// are the inputs. Without inputs, the help goes to stderr. Returns 0 to go on, -1 when there's nothing more to do
-// (after --help or --version), or the exit code.
+// prints the name and the version of the tool. `option(a, value)` takes the options of the tool. It returns -1 if `a`
+// isn't one of them, 0 when it took `a`, or the exit code after it prints an error. An option whose value is missing
+// gets the error "error: <option> <tool.requires_a_value>". Any other argument that starts with '-' is an unknown
+// option, and the rest are the inputs. Without inputs, the help goes to stderr. Returns 0 to go on, -1 when there's
+// nothing more to do (after --help or --version), or the exit code.
 template <typename Tool, typename Usage, typename Option>
 int ParseArguments(const Tool& tool, int argc, char** argv, const Usage& usage, const Option& option,
                    std::vector<std::string>& inputs)
@@ -228,9 +228,9 @@ int ParseArguments(const Tool& tool, int argc, char** argv, const Usage& usage, 
     return 0;
 }
 
-// The steps of a play or rip tool's run. `parse(inputs)` reads the command line, and returns what ParseArguments does.
-// Then every input must exist (InputsExist, with `output`). `before(inputs)` runs once before the first input, and
-// returns 0 to go on, or the exit code. Then `run(input)` runs on each input (RunEachInput). Returns the exit code.
+// The steps of the run of a play or rip tool. `parse(inputs)` reads the command line, and returns what ParseArguments
+// does. Then every input must exist (InputsExist, with `output`). `before(inputs)` runs once before the first input,
+// and returns 0 to go on, or the exit code. Then `run(input)` runs on each input (RunEachInput). Returns the exit code.
 template <typename Parse, typename Before, typename Run>
 int RunInputs(const Parse& parse, const char* output, const Before& before, const Run& run)
 {

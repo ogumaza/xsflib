@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
-// For the oracle tests, which run a function of the game code and the matching function of the model on the same
-// inputs: a tally of the cases in which the two differ, and a small deterministic generator of inputs.
+// A tally of the cases in which the game code and the model differ, and a small deterministic generator of inputs. An
+// oracle test runs a function of the game code and the matching function of the model on the same inputs.
 
 #pragma once
 
@@ -25,7 +25,7 @@ inline std::string OracleText(float x)
     char text[32];
     std::snprintf(text, sizeof(text), "%a", static_cast<double>(x));
 
-    // Microsoft's CRT pads the digits after the point with zeros to 13 digits. macOS and glibc write the shortest
+    // The Microsoft CRT pads the digits after the point with zeros to 13 digits. macOS and glibc write the shortest
     // form. Dropping the padding gives the same text on every platform.
     std::string out = text;
     const std::size_t exponent = out.find('p');

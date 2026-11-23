@@ -17,7 +17,7 @@
 namespace xsflib::psf::detail
 {
 
-// The chunks that a program's reader takes besides FILE chunks. It skips the others, and every unknown type.
+// The chunks that the reader of a program takes besides FILE chunks. It skips the others, and every unknown type.
 struct ChunkKinds
 {
     bool memory = true; // MEM chunks go into ProgramChunks::memory
@@ -27,7 +27,7 @@ struct ChunkKinds
 // Splits a decompressed program into its chunks: the FILE chunks, and those that `kinds` takes.
 std::optional<std::string> ParseChunks(const std::vector<uint8_t>& program, ProgramChunks& out, ChunkKinds kinds);
 
-// A FILE chunk's header and its path, padded to four bytes. The file's `data_size` bytes of data follow them.
+// The header and the path of a FILE chunk, padded to four bytes. The `data_size` bytes of the file follow them.
 std::vector<uint8_t> FileChunkHead(const std::string& path, std::size_t data_size);
 
 // A whole FILE chunk: its header, its path and `data`, padded to four bytes.

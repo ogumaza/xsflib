@@ -5,23 +5,13 @@
 #include <stdexcept>
 #include <string>
 
+#include "inner_test.h"
 #include "xsflib/testing/check.h"
 
-using seqlib::testing::Capture;
+using inner_test::StatusOf;
 
 namespace
 {
-
-// The exit status that RunTest gives for `body`, as the test "inner". `output` gets what RunTest writes. The failures
-// in `body` don't count among the failures of this test. RunTest's output doesn't reach the output of this test.
-template <typename Body>
-int StatusOf(Body body, std::string& output)
-{
-    int status = 0;
-    output = Capture([&] { status = xsflib::testing::RunTest("inner", body); }).text;
-
-    return status;
-}
 
 void TestRunTest()
 {

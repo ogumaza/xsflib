@@ -2,8 +2,8 @@
 
 // Unit tests for the messages of the play and rip tools' command lines (xsflib/cli/play.h, xsflib/cli/rip.h and
 // xsflib/cli/tool.h): the help, the version, a missing value, a bad value, an unknown option, a missing input, and
-// the options that reach the tool. play_test and rip_frame_test check the exit codes. These checks read what the tools
-// print to stdout and stderr, word for word.
+// the options that reach the tool. Also the error of a selection that matches no sound (xsflib/rip/tool.h). play_test
+// and rip_frame_test check the exit codes. These checks read what the tools print to stdout and stderr, word for word.
 
 #include <cstdio>
 #include <filesystem>
@@ -23,6 +23,8 @@
 #include "xsflib/cli/play.h"
 #include "xsflib/cli/rip.h"
 #include "xsflib/cli/tool.h"
+#include "xsflib/player/playback.h"
+#include "xsflib/rip/tool.h"
 #include "xsflib/testing/check.h"
 #include "xsflib/testing/command_line.h"
 #include "xsflib/testing/temp_folder.h"
@@ -132,6 +134,7 @@ Printed Capture(const fs::path& folder, const std::function<int()>& call)
 struct TestPlayer
 {
     static constexpr int kSampleRate = 1000;
+    static constexpr xsflib::player::LengthOrigin kLengthOrigin = xsflib::player::LengthOrigin::kBoot;
 };
 
 xsflib::cli::PlayTool<TestPlayer> MakePlayTool()
@@ -190,6 +193,13 @@ void TestPlay(const fs::path& folder)
     XSFLIB_CHECK(error({"a", "--length"}) == "error: --length requires a value\n");
     XSFLIB_CHECK(error({"--fade", "x", "a"}) == "error: bad time for --fade: 'x'\n");
     XSFLIB_CHECK(error({"--length", "", "a"}) == "error: bad time for --length: ''\n");
+    // The fade's exponent is a plain decimal number from 0.5 to 4. The tool refuses any other.
+    XSFLIB_CHECK(error({"--fade-exponent", "4.5", "a"}) ==
+                 "error: bad fade exponent '4.5': use a number from 0.5 to 4\n");
+    XSFLIB_CHECK(error({"--fade-exponent", "0.4", "a"}) ==
+                 "error: bad fade exponent '0.4': use a number from 0.5 to 4\n");
+    XSFLIB_CHECK(error({"--fade-exponent", "-1", "a"}) ==
+                 "error: bad fade exponent '-1': use a number from 0.5 to 4\n");
     XSFLIB_CHECK(error({"--bogus", "a"}) == "error: unknown option --bogus (see --help)\n");
     XSFLIB_CHECK(error({"a", "b", "-o", "out.wav"}) == "error: -o requires a single input file\n");
 
@@ -201,6 +211,61 @@ void TestPlay(const fs::path& folder)
     XSFLIB_CHECK(parsed.result == 0 && parsed.out.empty() && parsed.err.empty());
     XSFLIB_CHECK(o.playback.default_length_ms == 60000 && o.playback.fade_override_ms == 2000);
     XSFLIB_CHECK(o.playback.length_override_ms == 1500 && o.out == "out.wav" && o.info);
+    XSFLIB_CHECK(o.playback.fade_exponent == xsflib::player::kDefaultFadeExponent);
+
+    xsflib::cli::detail::PlayOptions<TestPlayer> linear;
+    const Printed exponent = ParsePlay(folder, {"--fade-exponent", "1", "a"}, linear);
+
+    XSFLIB_CHECK(exponent.result == 0 && exponent.err.empty() && linear.playback.fade_exponent == 1.0);
+    XSFLIB_CHECK(help.out.find("  --fade-exponent P  ") != std::string::npos);
+}
+
+// The settings of a player: their defaults, the options that change them, --raw and the errors.
+void TestPlaySettings(const fs::path& folder)
+{
+    const Printed help = ParsePlay(folder, {"-h"});
+    xsflib::cli::detail::PlayOptions<TestPlayer> defaults;
+    xsflib::cli::detail::PlayOptions<TestPlayer> set;
+    xsflib::cli::detail::PlayOptions<TestPlayer> raw;
+    xsflib::cli::detail::PlayOptions<TestPlayer> raw_then_silence;
+    xsflib::cli::detail::PlayOptions<TestPlayer> ending;
+    const auto error = [&folder](std::initializer_list<std::string> args)
+    {
+        const Printed printed = ParsePlay(folder, args);
+        return printed.result == 2 && printed.out.empty() ? printed.err : "exit " + std::to_string(printed.result);
+    };
+
+    const Printed parsed_defaults = ParsePlay(folder, {"a"}, defaults);
+    const Printed parsed = ParsePlay(folder,
+                                     {"--keep-opening", "--start-silence", "0.25", "--end-silence", "2", "--loops", "3",
+                                      "--loop-fade", "5", "--one-pass-over", "10:00", "--ignore-tags", "a"},
+                                     set);
+    const Printed parsed_raw = ParsePlay(folder, {"--raw", "a"}, raw);
+    const Printed parsed_later = ParsePlay(folder, {"--raw", "--start-silence", "1", "a"}, raw_then_silence);
+    const Printed parsed_ending = ParsePlay(folder, {"--keep-ending", "a"}, ending);
+
+    XSFLIB_CHECK(parsed_defaults.result == 0 && defaults.playback.skip_lead);
+    XSFLIB_CHECK(defaults.playback.start_silence_ms == 500 && defaults.playback.end_silence_ms == 1000);
+    XSFLIB_CHECK(defaults.playback.loops == 0 && defaults.playback.loop_fade_ms == -1);
+    XSFLIB_CHECK(defaults.playback.long_loop_ms == 0 && !defaults.playback.ignore_tags);
+    XSFLIB_CHECK(defaults.playback.skip_end && set.playback.skip_end && defaults.playback.default_fade_ms == 7000);
+    XSFLIB_CHECK(parsed_ending.result == 0 && !ending.playback.skip_end && ending.playback.skip_lead);
+    XSFLIB_CHECK(parsed.result == 0 && parsed.err.empty() && !set.playback.skip_lead);
+    XSFLIB_CHECK(set.playback.start_silence_ms == 250 && set.playback.end_silence_ms == 2000);
+    XSFLIB_CHECK(set.playback.loops == 3 && set.playback.loop_fade_ms == 5000);
+    XSFLIB_CHECK(set.playback.long_loop_ms == 600000 && set.playback.ignore_tags);
+    XSFLIB_CHECK(parsed_raw.result == 0 && !raw.playback.skip_lead);
+    XSFLIB_CHECK(raw.playback.start_silence_ms == 0 && raw.playback.end_silence_ms == 0 && !raw.playback.skip_end);
+    XSFLIB_CHECK(parsed_later.result == 0 && raw_then_silence.playback.start_silence_ms == 1000);
+    XSFLIB_CHECK(error({"--loops", "0", "a"}) == "error: bad number of loops '0': use a number from 1 to 99\n");
+    XSFLIB_CHECK(error({"--loops", "x", "a"}) == "error: bad number of loops 'x': use a number from 1 to 99\n");
+    XSFLIB_CHECK(error({"--start-silence", "x", "a"}) == "error: bad time for --start-silence: 'x'\n");
+    XSFLIB_CHECK(help.out.find("  --start-silence T  silence before the track (default 0.5)\n") != std::string::npos);
+    XSFLIB_CHECK(help.out.find("  --end-silence T    silence after the track (default 1)\n") != std::string::npos);
+    XSFLIB_CHECK(help.out.find("(default: off)\n") != std::string::npos);
+    XSFLIB_CHECK(help.out.find("  --raw              play the file as it is") != std::string::npos);
+    XSFLIB_CHECK(help.out.find("  --keep-ending      keep the silence at the end") != std::string::npos);
+    XSFLIB_CHECK(help.out.find("with a 7 s\n") != std::string::npos);
 }
 
 struct TestOptions : xsflib::cli::RipOptions
@@ -208,7 +273,7 @@ struct TestOptions : xsflib::cli::RipOptions
     std::string firmware;
 };
 
-// A rip tool with two options of its own: --firmware, and --level, which takes only 1.
+// A rip tool with two options of its own: --firmware, and --level. --level takes only 1.
 xsflib::cli::RipTool<TestOptions> MakeRipTool()
 {
     xsflib::cli::RipTool<TestOptions> tool;
@@ -345,6 +410,20 @@ void TestInputs(const fs::path& folder)
                  "error: " + missing.string() + ": no such file or folder (-o names the output folder)\n");
 }
 
+// The error when --only or --bgm selects no sound: the pattern, and music for --bgm.
+void TestNoSoundMatches(const fs::path& folder)
+{
+    const auto no_match = [&folder](const std::string& only_text, bool bgm)
+    {
+        const Printed printed = Capture(folder, [&] { return xsflib::rip::NoSoundMatches(only_text, bgm); });
+        return printed.result == 1 && printed.out.empty() ? printed.err : "exit " + std::to_string(printed.result);
+    };
+
+    XSFLIB_CHECK(no_match("^SEQ_", false) == "error: no sound matches '^SEQ_'\n");
+    XSFLIB_CHECK(no_match("^SEQ_", true) == "error: no music matches '^SEQ_'\n");
+    XSFLIB_CHECK(no_match("", true) == "error: no sequence is music (--bgm)\n");
+}
+
 } // namespace
 
 int main()
@@ -354,8 +433,10 @@ int main()
         const xsflib::testing::TempFolder temp("xsflib_cli_args_test");
 
         TestPlay(temp.Path());
+        TestPlaySettings(temp.Path());
         TestRip(temp.Path());
         TestInputs(temp.Path());
+        TestNoSoundMatches(temp.Path());
     };
 
     return xsflib::testing::RunTest("cli args", tests);

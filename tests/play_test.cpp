@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 
-// Tests the play tools' frame (xsflib/cli/play.h) with a stand-in player: a render to WAV, --info, a library among the
-// inputs, a folder, bad arguments, and a rate that depends on the set. The checks look at exit codes and the files
-// written. DescribeChunks describes a set of memory chunks and files.
+// Tests the play tools' frame (xsflib/cli/play.h) with a stand-in player: a render to WAV with --raw and with the
+// settings' defaults, --info, a library among the inputs, a folder, bad arguments, and a rate that depends on the set.
+// The checks look at exit codes and the files written. DescribeChunks describes a set of memory chunks and files.
 
 #include "xsflib/cli/play.h"
 
@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "xsflib/files.h"
+#include "xsflib/player/playback.h"
 #include "xsflib/psf/psf.h"
 #include "xsflib/testing/check.h"
 #include "xsflib/testing/command_line.h"
@@ -40,7 +41,7 @@ struct StandInSet
     std::vector<std::string> sources;
 };
 
-// A player that plays one second of silence from any file it can read.
+// A player that plays one second of a steady level from any file it can read. Its sound starts at once.
 class StandInPlayer
 {
 public:
@@ -53,6 +54,7 @@ public:
     };
 
     static constexpr int kSampleRate = 1000;
+    static constexpr xsflib::player::LengthOrigin kLengthOrigin = xsflib::player::LengthOrigin::kBoot;
 
     bool Load(const std::string& path, const xsflib::psf::FileReader& reader)
     {
@@ -78,7 +80,7 @@ public:
 
     std::size_t Render(int16_t* out, std::size_t frames)
     {
-        std::fill(out, out + 2 * frames, int16_t{0});
+        std::fill(out, out + 2 * frames, int16_t{1000});
 
         return frames;
     }
@@ -164,7 +166,8 @@ int RunWith(const std::vector<std::string>& args)
 }
 
 // A render, --info, a library, a folder, bad arguments, a missing input and a set's rate. The paths go to the tool as
-// UTF-8.
+// UTF-8. --raw renders the file alone. Without it, the render gets 0.5 s of silence before the tagged second and 1 s
+// after it.
 void TestPlayTool()
 {
     const xsflib::testing::TempFolder temp("xsflib_play_test");
@@ -172,20 +175,23 @@ void TestPlayTool()
     const fs::path mini = dir / "song.minitest";
     const fs::path library = dir / "set.testlib";
     const fs::path set_rate_wav = dir / "set_rate.wav";
+    const fs::path album_wav = dir / "album.wav";
     std::ofstream(mini, std::ios::binary) << "x";
     std::ofstream(library, std::ios::binary) << "x";
 
-    const int rendered = RunWith({xsflib::Utf8(mini)});
+    const int rendered = RunWith({"--raw", xsflib::Utf8(mini)});
+    const int album = RunWith({"-o", xsflib::Utf8(album_wav), xsflib::Utf8(mini)});
     const int info = RunWith({"--info", xsflib::Utf8(mini)});
     const int skipped = RunWith({xsflib::Utf8(library)});
     const int folder = RunWith({xsflib::Utf8(dir)});
     const int no_value = RunWith({"--length"});
     const int bad_time = RunWith({"--length", "x", xsflib::Utf8(mini)});
     const int missing = RunWith({xsflib::Utf8(dir / "missing.minitest")});
-    const int set_rate = RunWith<SetRatePlayer>({"-o", xsflib::Utf8(set_rate_wav), xsflib::Utf8(mini)});
+    const int set_rate = RunWith<SetRatePlayer>({"--raw", "-o", xsflib::Utf8(set_rate_wav), xsflib::Utf8(mini)});
 
     Check(rendered == 0, "a render succeeds");
     Check(fs::exists(dir / "song.wav") && fs::file_size(dir / "song.wav") == 44 + 1000 * 4, "the WAV file holds 1 s");
+    Check(album == 0 && fs::file_size(album_wav) == 44 + 2500 * 4, "the WAV file holds 0.5 s, 1 s and 1 s");
     Check(info == 0, "--info succeeds");
     Check(set_rate == 0 && fs::file_size(set_rate_wav) == 44 + 2000 * 4, "a set's rate decides the frames of a render");
     Check(skipped == 0 && !fs::exists(dir / "set.wav"), "a library is skipped");

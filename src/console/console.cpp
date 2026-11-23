@@ -114,8 +114,8 @@ void UseUtf8Output(bool restore)
 void WaitInOwnWindow(std::FILE* stream, const char* prompt)
 {
 #ifdef _WIN32
-    // A console that Explorer created for the tool has only the tool's process attached. Redirected input or output
-    // means that another program runs the tool. Nobody may then see the prompt or press Enter.
+    // A console that Explorer created for the tool has only the process of the tool attached. Redirected input or
+    // output means that another program runs the tool. Nobody may then see the prompt or press Enter.
     DWORD processes[2];
     const bool own_window = GetConsoleProcessList(processes, 2) == 1;
     if (own_window && _isatty(_fileno(stdin)) != 0 && _isatty(_fileno(stdout)) != 0)

@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: MIT
 
-// The checks of a format's descriptors: the version, the flags and the output mode. A descriptor describes how a player
-// plays a set, such as a process descriptor for an emulated program or an archive descriptor for a sound archive. Each
-// message names the descriptor by `name`, such as "process" or "archive". A descriptor's paths are written and read
-// with PutPath, PadTo4 and ReadPath (see streaming.h). The fields that every format's archive descriptor has are
-// written, read and checked with the templates at the end.
-// The archive descriptors of some formats also list the volumes that a game gives the tracks of sounds as they start
-// (SoundTrackVolumes).
+// The checks of the descriptors of a format: the version, the flags and the output mode. A descriptor describes how a
+// player plays a set, such as a process descriptor for an emulated program or an archive descriptor for a sound
+// archive. Each message names the descriptor by `name`, such as "process" or "archive". PutPath, PadTo4 and ReadPath
+// (see streaming.h) write and read the paths in a descriptor. The templates at the end write, read and check the fields
+// that the archive descriptor of every format has. The archive descriptors of some formats also list the volumes that a
+// game gives the tracks of sounds as they start (SoundTrackVolumes).
 
 #pragma once
 
@@ -26,7 +25,7 @@
 namespace xsflib::psf
 {
 
-// The flag "DSP required" (bit 0). Some formats' version 1 descriptors require it.
+// The flag "DSP required" (bit 0). The version 1 descriptors of some formats require it.
 inline constexpr uint32_t kDescriptorFlagDspRequired = 1;
 
 // The output mode that version 1 plays: stereo (1).
@@ -35,24 +34,24 @@ inline constexpr uint32_t kDescriptorOutputStereo = 1;
 // Why a player that supports version `supported` can't take a descriptor of `version`, or nothing.
 std::optional<std::string> CheckDescriptorVersion(std::string_view name, uint32_t version, uint32_t supported);
 
-// Why a version 1 descriptor's flags aren't `required`, the flags that version 1 requires, or nothing. `required` is 0
-// for no flags, or kDescriptorFlagDspRequired.
+// Why the flags of a version 1 descriptor aren't `required`, the flags that version 1 requires, or nothing. `required`
+// is 0 for no flags, or kDescriptorFlagDspRequired.
 std::optional<std::string> CheckDescriptorFlags(std::string_view name, uint32_t flags, uint32_t required);
 
-// Why version 1 can't play a descriptor's output mode, or nothing. Version 1 plays stereo only.
+// Why version 1 can't play the output mode of a descriptor, or nothing. Version 1 plays stereo only.
 std::optional<std::string> CheckDescriptorOutputMode(std::string_view name, uint32_t output_mode);
 
-// The checks of a version 1 descriptor's version, flags and output mode, in that order. Returns the first failure, or
-// nothing. The checks of the flags and the output mode follow version 1. A player that supports a later version calls
-// CheckDescriptorVersion with that version, and checks the flags and the output mode itself.
+// The checks of the version, the flags and the output mode of a version 1 descriptor, in that order. Returns the first
+// failure, or nothing. The checks of the flags and the output mode follow version 1. A player that supports a later
+// version calls CheckDescriptorVersion with that version, and checks the flags and the output mode itself.
 std::optional<std::string> CheckDescriptorHeader(std::string_view name, uint32_t version, uint32_t flags,
                                                  uint32_t output_mode, uint32_t required_flags);
 
-// The fields that every format's archive descriptor has. The descriptor starts with the format's magic, then the
-// version, the flags, the output mode and the voice count, each a 32-bit little-endian word. It ends with the sound
-// archive's path, the count of the group files (16 bits), their paths, and zeros to a multiple of four bytes. The
-// format's other fields lie between the two. `Descriptor` is the format's archive descriptor: its magic is kMagic, and
-// its fields are version, flags, output_mode, voice_count, archive_path and group_paths.
+// The fields that the archive descriptor of every format has. The descriptor starts with the magic of the format, then
+// the version, the flags, the output mode and the voice count, each a 32-bit little-endian word. It ends with the path
+// of the sound archive, the count of the group files (16 bits), their paths, and zeros to a multiple of four bytes. The
+// other fields of the format come between the two. `Descriptor` is the archive descriptor of the format: its magic is
+// kMagic, and its fields are version, flags, output_mode, voice_count, archive_path and group_paths.
 
 // Writes the start of `d`: the magic, the version, the flags, the output mode and the voice count.
 template <typename Descriptor>
@@ -65,8 +64,8 @@ void PutArchiveStart(std::vector<uint8_t>& v, const Descriptor& d)
     Put32(v, d.voice_count);
 }
 
-// Reads the start into `d`. `size` is the bytes of the words before the paths: 20 for the start, and the format's
-// words. False if `data` is shorter, or if its magic isn't Descriptor::kMagic.
+// Reads the start into `d`. `size` is the size in bytes of the words before the paths: 20 for the start, plus the words
+// of the format. Returns false if `data` is shorter, or if its magic isn't Descriptor::kMagic.
 template <typename Descriptor>
 bool ReadArchiveStart(const std::vector<uint8_t>& data, std::size_t size, Descriptor& d)
 {
@@ -83,7 +82,7 @@ bool ReadArchiveStart(const std::vector<uint8_t>& data, std::size_t size, Descri
     return true;
 }
 
-// Writes the end of `d`: the archive's path, the group files' count and paths, and the zeros.
+// Writes the end of `d`: the path of the archive, the count and the paths of the group files, and the zeros.
 template <typename Descriptor>
 void PutArchivePaths(std::vector<uint8_t>& v, const Descriptor& d)
 {
@@ -97,7 +96,7 @@ void PutArchivePaths(std::vector<uint8_t>& v, const Descriptor& d)
     PadTo4(v);
 }
 
-// Reads the end at `pos` into `d`, and moves `pos` past the last path. False if `data` ends first.
+// Reads the end at `pos` into `d`, and moves `pos` past the last path. Returns false if `data` ends first.
 template <typename Descriptor>
 bool ReadArchivePaths(const std::vector<uint8_t>& data, std::size_t& pos, Descriptor& d)
 {
@@ -123,8 +122,8 @@ bool ReadArchivePaths(const std::vector<uint8_t>& data, std::size_t& pos, Descri
     return true;
 }
 
-// The checks of a version 1 archive descriptor's start: CheckDescriptorHeader with no flags, then the voice count, 1 to
-// `max_voices`. Returns the first failure, or nothing.
+// The checks of the start of a version 1 archive descriptor: CheckDescriptorHeader with no flags, then the voice count,
+// 1 to `max_voices`. Returns the first failure, or nothing.
 template <typename Descriptor>
 std::optional<std::string> CheckArchiveStart(const Descriptor& d, uint32_t max_voices)
 {
@@ -142,8 +141,8 @@ std::optional<std::string> CheckArchiveStart(const Descriptor& d, uint32_t max_v
     return std::nullopt;
 }
 
-// The volumes that the game code sets for the 16 tracks of a sound through the sound handle as the sound starts, track
-// 0 first, such as nw::snd's SetTrackVolume. 1 leaves a track as the sequence plays it.
+// The volumes that the code of a game sets for the 16 tracks of a sound through the sound handle as the sound starts,
+// track 0 first. 1 leaves a track as the sequence plays it.
 struct SoundTrackVolumes
 {
     static constexpr std::size_t kTracks = 16;
@@ -162,7 +161,7 @@ inline constexpr std::size_t kSoundTrackVolumesBytes = 4 + 4 * SoundTrackVolumes
 // Writes a list of track volumes: the count of the sounds (32 bits), then each sound.
 void PutTrackVolumes(std::vector<uint8_t>& v, const std::vector<SoundTrackVolumes>& sounds);
 
-// Reads a list of track volumes at `pos` into `sounds`, and moves `pos` past it. False if `data` ends first.
+// Reads a list of track volumes at `pos` into `sounds`, and moves `pos` past it. Returns false if `data` ends first.
 bool ReadTrackVolumes(const std::vector<uint8_t>& data, std::size_t& pos, std::vector<SoundTrackVolumes>& sounds);
 
 // Why a player can't play a list of track volumes, or nothing. The list gives each sound once, and each volume is a

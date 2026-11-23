@@ -4,6 +4,9 @@
 
 @PACKAGE_INIT@
 
+# The prefix of xsflib. A package found below may set PACKAGE_PREFIX_DIR to the prefix of that package.
+set(xsflib_prefix "${PACKAGE_PREFIX_DIR}")
+
 include(CMakeFindDependencyMacro)
 
 set(XSFLIB_PSF @XSFLIB_PSF@)
@@ -12,26 +15,65 @@ set(XSFLIB_DISC_LIBRARIES @XSFLIB_DISC_LIBRARIES@)
 set(XSFLIB_ZSTD @XSFLIB_ZSTD@)
 set(XSFLIB_ZLIB @XSFLIB_ZLIB@)
 
+# The libraries that CMake downloaded for xsflib's build. They installed beside xsflib, and so did seqlib's copy.
+set(xsflib_fetched "@XSFLIB_FETCHED_DEPENDENCIES@")
+set(xsflib_seqlib_installed @XSFLIB_SEQLIB_INSTALLED@)
+
+# Finds the CMake package of a library that installed beside xsflib, in xsflib's prefix alone. The arguments after the
+# package's name go to find_package. A project that found another copy of the library first keeps that copy: CMake
+# looks at <package>_DIR before the paths. xsflib's targets then can't use it, and the package isn't found.
+macro(xsflib_find_beside package)
+    find_dependency(${package} ${ARGN} CONFIG PATHS "${xsflib_prefix}" NO_DEFAULT_PATH)
+    cmake_path(IS_PREFIX xsflib_prefix "${${package}_DIR}" NORMALIZE xsflib_beside)
+    if (NOT xsflib_beside)
+        set(xsflib_FOUND FALSE)
+        set(xsflib_NOT_FOUND_MESSAGE "xsflib requires the ${package} installed beside it in ${xsflib_prefix}, and the "
+                                     "project found another one first: ${${package}_DIR}")
+        return()
+    endif()
+endmacro()
+
 find_dependency(Threads)
-if (XSFLIB_PSF OR XSFLIB_DISC_LIBRARIES OR XSFLIB_ZLIB)
-    find_dependency(ZLIB)
+if (@XSFLIB_EXPORTS_ZLIB@)
+    if ("zlib" IN_LIST xsflib_fetched)
+        xsflib_find_beside(ZLIB COMPONENTS static)
+    else()
+        find_dependency(ZLIB)
+    endif()
 endif()
 if (XSFLIB_DISC_LIBRARIES OR XSFLIB_ZSTD)
-    find_dependency(zstd CONFIG)
+    if ("zstd" IN_LIST xsflib_fetched)
+        xsflib_find_beside(zstd)
+    else()
+        find_dependency(zstd CONFIG)
+    endif()
 endif()
 if (XSFLIB_DISC_LIBRARIES)
-    find_dependency(LibLZMA)
-    find_dependency(BZip2)
+    if ("xz" IN_LIST xsflib_fetched)
+        xsflib_find_beside(liblzma)
+    else()
+        find_dependency(LibLZMA)
+    endif()
+    # A downloaded bzip2 is among xsflib's targets.
+    if (NOT "bzip2" IN_LIST xsflib_fetched)
+        find_dependency(BZip2)
+    endif()
 endif()
 if (XSFLIB_CLI)
-    if (@XSFLIB_FLAC_FROM_PKG_CONFIG@)
+    if ("flac" IN_LIST xsflib_fetched)
+        xsflib_find_beside(FLAC)
+    elseif (@XSFLIB_FLAC_FROM_PKG_CONFIG@)
         find_dependency(PkgConfig)
         pkg_check_modules(XSFLIB_FLAC REQUIRED IMPORTED_TARGET flac)
     else()
         find_dependency(FLAC CONFIG)
     endif()
 endif()
-find_dependency(seqlib 1.0)
+if (xsflib_seqlib_installed)
+    xsflib_find_beside(seqlib 1.0)
+else()
+    find_dependency(seqlib 1.0)
+endif()
 
 include(${CMAKE_CURRENT_LIST_DIR}/xsflibTargets.cmake)
 check_required_components(xsflib)

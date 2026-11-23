@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 
-// zlib's part of the PSF container (see psf.h): the default decompressor, and the writer. Both use code that the
-// streaming program shares (streaming.cpp): the check of the CRC, the inflater and the writer of a PSF file in pieces.
+// The part of the PSF container that uses zlib (see psf.h): the default decompressor, and the writer. Both use code
+// that the streaming program shares (streaming.cpp): the check of the CRC, the inflater and the writer of a PSF file in
+// pieces.
 
 #include "xsflib/psf/psf.h"
 
