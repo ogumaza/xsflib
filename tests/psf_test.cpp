@@ -202,12 +202,14 @@ void TestTagParsing()
     XSFLIB_CHECK(psf.tags["comment"] == "a\nb");
 }
 
-// The tags that aren't metadata: the libraries, length, fade, the loop's start and length, volume and utf8.
+// The tags that aren't metadata: the libraries, length, fade, the loop's start and length, volume, utf8 and the word of
+// the power-on.
 void TestSystemTags()
 {
     XSFLIB_CHECK(IsSystemTag("_lib") && IsSystemTag("_lib2") && IsSystemTag("_lib10"));
     XSFLIB_CHECK(IsSystemTag("length") && IsSystemTag("fade") && IsSystemTag("volume") && IsSystemTag("utf8"));
     XSFLIB_CHECK(IsSystemTag("loop_start") && IsSystemTag("loop_length"));
+    XSFLIB_CHECK(IsSystemTag("_power_on") && !IsSystemTag("_power"));
     XSFLIB_CHECK(!IsSystemTag("title") && !IsSystemTag("game") && !IsSystemTag(""));
 }
 

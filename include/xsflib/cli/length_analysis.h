@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "xsflib/cli/parallel.h"
+#include "xsflib/elapsed.h"
 
 namespace xsflib::cli
 {
@@ -100,7 +101,7 @@ void AnalyzeLengths(std::vector<Job>& jobs, unsigned threads, const Analyze& ana
         const bool analyzed = analyze(jobs[i]);
         if (settings.seconds)
         {
-            (*settings.seconds)[i] = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+            (*settings.seconds)[i] = SecondsSince(start);
         }
 
         if (analyzed && !jobs[i].timing)

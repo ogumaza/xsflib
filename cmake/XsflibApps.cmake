@@ -151,11 +151,14 @@ endfunction()
 # group files are missing. The app is APP_NAME.app, with VERSION in its Info.plist. RESOURCES go into the app beside the
 # tool (see xsflib_add_droplet).
 #
+# The tool reports each input with a line "<input>: <count> <ITEMS> -> <output folder>", then a line "done: <counts>".
+# ITEMS is "sequences" by default.
+#
 #   xsflib_add_droplet_tool(xyz2midi APP_NAME Xyz2midi VERSION ${PROJECT_VERSION}
 #                           DESCRIPTION "Drop xyz archives (.xyz) here to convert them to MIDI, SoundFont and SFZ."
 #                           PROMPT "Choose xyz archives (.xyz) to convert:" TRUNCATED GROUPS)
 function(xsflib_add_droplet_tool tool)
-    cmake_parse_arguments(arg "TRUNCATED;GROUPS" "APP_NAME;VERSION;DESCRIPTION;PROMPT" "RESOURCES" ${ARGN})
+    cmake_parse_arguments(arg "TRUNCATED;GROUPS" "APP_NAME;VERSION;DESCRIPTION;PROMPT;ITEMS" "RESOURCES" ${ARGN})
     if (NOT APPLE)
         return()
     endif()
@@ -180,6 +183,10 @@ function(xsflib_add_droplet_tool tool)
     endforeach()
 
     set(TOOL ${tool})
+    set(TOOL_ITEMS sequences)
+    if (arg_ITEMS)
+        set(TOOL_ITEMS ${arg_ITEMS})
+    endif()
     set(TOOL_APP ${arg_APP_NAME})
     set(TOOL_DESCRIPTION ${arg_DESCRIPTION})
     set(TOOL_PROMPT ${arg_PROMPT})

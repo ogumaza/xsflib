@@ -140,8 +140,16 @@ double TagVolume(const Tags& tags);
 // `max`. Returns nullopt for anything else.
 std::optional<float> ParseRatio(std::string_view text, float min, float max);
 
+// The tag of a set whose program sounds different at the game's first music after power-on. Its value is `0x` and
+// eight hexadecimal digits: the address, in the program's memory, of a 32-bit little-endian word that is 1 as ripped.
+// A writer writes the digits in capitals, and a reader accepts either case. The tag is in the file whose program
+// contains the word. A player writes 0 to the word before the program starts when the program run has already started
+// the game's music (xsflib/player/power_on.h), or when the player fixes the game's known bugs (xsflib/known_bugs.h). A
+// player that doesn't read the tag plays every start as the first.
+inline constexpr std::string_view kPowerOnTag = "_power_on";
+
 // Whether `name` is one of the PSF tags that aren't metadata: the libraries (_lib, _lib2 and on), length, fade,
-// loop_start, loop_length, volume and utf8.
+// loop_start, loop_length, volume, utf8 and kPowerOnTag.
 bool IsSystemTag(std::string_view name);
 
 // The sequence variables that the variables tag of a format (such as xyz_var) sets before a sequence starts, by number:

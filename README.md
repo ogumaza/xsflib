@@ -8,7 +8,7 @@ Each module is a static library. A project links the ones it uses.
 
 | Module | What it contains |
 |---|---|
-| `xsflib::common` | Byte order, bounds-checked reads of binary files, ASCII and UTF-8 helpers, numbers as text, files and their UTF-8 paths, WAV files, SHA-1, SHA-256 and memory images |
+| `xsflib::common` | Byte order, bounds-checked reads of binary files, bits read from the top of each byte or word, ASCII and UTF-8 helpers, numbers as text, files and their UTF-8 paths, WAV files, SHA-1, SHA-256, memory images and the time since a point of the steady clock |
 | `xsflib::console` | A command-line tool's console: the arguments in UTF-8 on Windows, UTF-8 or line-buffered output, and a window that waits before it closes |
 | `xsflib::psf_container` | The PSF container without zlib: the header, the tags and the times in them. A reader passes its decompressor |
 | `xsflib::psf` | The PSF container with zlib's decompressor and writer. Also the programs and sets of the formats that copy a set's files into their programs, and of the formats that keep each file once. The walk over a set's files that those loaders use serves other formats too |
@@ -55,6 +55,15 @@ on its own adds no silence and skips nothing. A format's player sets `kLengthOri
 count from the boot or from the first sound. The first sound is the first sample that isn't 0, or the first louder than
 the player's `kSoundLevel`. The silences, the loops and the fades never change a file.
 
+`include/xsflib/known_bugs.h` describes the known bugs of a game's sound driver: faults that a model plays because the
+console plays them. Each library that models a driver declares the driver's bugs in a `known_bugs.h` beside it, and code
+that plays one asks a `KnownBugs` value whether to play the bug or its fix. By default every bug plays, as on the
+console. An enhanced mode fixes them, and the setting `KnownBugSetting` can play them or fix them in any mode. The
+header's comment gives the test that a fault passes to count as a known bug. `include/xsflib/player/power_on.h` keeps
+the power-on state of a program run, for a game whose first music after power-on sounds different from its later music.
+A set marks the word that a player clears for a later start with the tag `_power_on`, which the plugins hide like
+`length`.
+
 `include/xsflib/foobar2000/input.h` is a foobar2000 input component as a template on a format's traits.
 `include/xsflib/xmplay/input.h` is an XMPlay input plugin as a template on a format's traits. `xsflib::testing` contains
 checks for unit tests, a channel log, the SHA-256 of a render's samples (`testing/samples_sha256.h`), helpers for the
@@ -65,7 +74,8 @@ The channel log records a sound's output and its channels. Two logs of one sound
 It reads FLAC recordings with libFLAC (`testing/flac.h`, which requires `xsflib::flac`). It also counts the cases in
 which a model of the game code and the game code differ (`testing/oracle_tally.h`). It reads a test's file whole
 (`testing/files.h`), checks a timing of the length analysis (`testing/timing.h`) and compares two floating-point values
-within an absolute tolerance (`testing/near.h`).
+within an absolute tolerance (`testing/near.h`). A test program that writes the files it builds for another program
+reads `--write <folder>` and writes them with `testing/write_mode.h`.
 
 `cmake/XsflibApps.cmake` builds common parts of a program: the Windows version resource, the UTF-8 code page and the
 large address space of a 32-bit program, the macOS droplet apps, the foobar2000 component and the XMPlay plugin. A

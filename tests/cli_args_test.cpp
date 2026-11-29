@@ -370,6 +370,34 @@ void TestRip(const fs::path& folder)
     XSFLIB_CHECK(o.copyright == "C" && o.by == "B" && o.jobs == 3 && o.firmware == "f.bin");
 }
 
+// ParseJobs takes the whole numbers from 1 to kMaxJobs. For anything else it prints the error and leaves the count.
+void TestJobs(const fs::path& folder)
+{
+    using xsflib::cli::detail::kMaxJobs;
+    unsigned jobs = 7;
+    const auto parse = [&](const std::string& text)
+    {
+        return Capture(folder, [&] { return xsflib::cli::detail::ParseJobs(text, jobs); });
+    };
+
+    const Printed one = parse("1");
+
+    XSFLIB_CHECK(one.result == 0 && one.out.empty() && one.err.empty() && jobs == 1);
+
+    const Printed most = parse(std::to_string(kMaxJobs));
+
+    XSFLIB_CHECK(most.result == 0 && most.err.empty() && jobs == kMaxJobs);
+
+    jobs = 7;
+    for (const std::string text : {"", "0", "-1", "1025", "3x", "x", "99999999999999999999"})
+    {
+        const Printed bad = parse(text);
+
+        XSFLIB_CHECK(bad.result == 2 && bad.out.empty() && jobs == 7);
+        XSFLIB_CHECK(bad.err == "error: --jobs takes a number of threads from 1 to 1024, not '" + text + "'\n");
+    }
+}
+
 void TestInputs(const fs::path& folder)
 {
     // An input that doesn't exist stops the run. After the first input, the error says what -o names.
@@ -435,6 +463,7 @@ int main()
         TestPlay(temp.Path());
         TestPlaySettings(temp.Path());
         TestRip(temp.Path());
+        TestJobs(temp.Path());
         TestInputs(temp.Path());
         TestNoSoundMatches(temp.Path());
     };

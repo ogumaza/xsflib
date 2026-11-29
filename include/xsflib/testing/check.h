@@ -19,6 +19,7 @@ using seqlib::testing::Check;
 using seqlib::testing::ErrorOf;
 using seqlib::testing::failures;
 using seqlib::testing::Summary;
+using seqlib::testing::Throws;
 
 // Runs `body`, the checks of the main function of a test. Returns the exit status that Summary(name) gives: 0 when
 // every check passed and 1 after a failure. An exception that escapes `body` counts as a failure. The message of the

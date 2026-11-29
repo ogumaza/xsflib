@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 
 cmake_minimum_required(VERSION 3.20)
-project(xsflib VERSION 1.12.0 LANGUAGES C CXX)
+project(xsflib VERSION 1.13.0 LANGUAGES C CXX)
 
 # CMake 3.20 has no PROJECT_IS_TOP_LEVEL. xsflib is the top-level project when the build starts in its folder.
 if (CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
@@ -79,21 +79,29 @@ xsflib_add_test(testing_oracle_tally)
 # The comparison of two floating-point values within a tolerance.
 xsflib_add_test(testing_near)
 
-# The common files: byte order, bounds-checked reads, ASCII, UTF-8 names, numbers as text, files and their UTF-8
-# paths, WAV files, SHA-1, SHA-256 and memory images.
+# The common files: byte order, bounds-checked reads, bits read from the top, ASCII, UTF-8 names, numbers as text, files
+# and their UTF-8 paths, WAV files, SHA-1, SHA-256, memory images and the time since a point of the steady clock.
 xsflib_add_library(common src/common/files.cpp src/common/sha1.cpp src/common/sha256.cpp src/common/text.cpp
-                   src/common/utf8.cpp src/common/utf16.cpp src/common/plain_decimal.cpp)
+                   src/common/utf8.cpp src/common/utf16.cpp src/common/plain_decimal.cpp src/common/wav.cpp)
+xsflib_add_test(ascii xsflib::common)
 xsflib_add_test(binary xsflib::common)
+xsflib_add_test(bits xsflib::common)
+xsflib_add_test(elapsed xsflib::common)
 xsflib_add_test(files xsflib::common)
 xsflib_add_test(sha xsflib::common)
 xsflib_add_test(utf8 xsflib::common)
 xsflib_add_test(utf16 xsflib::common)
 xsflib_add_test(samples_sha256 xsflib::common)
+xsflib_add_test(testing_write_mode xsflib::common)
 xsflib_add_test(memory_image xsflib::common)
 xsflib_add_test(wav xsflib::common seqlib::seqlib)
+xsflib_add_test(wav_read xsflib::common seqlib::seqlib)
 
 # The channel log and the WAV writer of play tests.
 xsflib_add_test(channel_log xsflib::common)
+
+# The known bugs of a driver and the switch that plays or fixes them.
+xsflib_add_test(known_bugs xsflib::common)
 
 # The console of a command-line tool: the arguments in UTF-8, UTF-8 or line-buffered output, and a window that waits
 # before it closes. It links nothing but Windows' shell32.
@@ -154,6 +162,9 @@ if (XSFLIB_PSF)
     xsflib_add_test(player_base xsflib::player)
     xsflib_add_test(archive_source xsflib::player)
     xsflib_add_test(player_modes xsflib::player)
+
+    # The power-on state of a program run.
+    xsflib_add_test(power_on xsflib::player)
 
     # The helpers for the tests of PSF sets, and the checks of seeks in a whole track.
     xsflib_add_test(testing_sets xsflib::player)

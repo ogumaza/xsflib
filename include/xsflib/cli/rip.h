@@ -26,7 +26,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
-#include <cstdlib>
 #include <filesystem>
 #include <functional>
 #include <map>
@@ -400,17 +399,7 @@ int TakeRipOption(const RipTool<Options>& tool, const std::string& a, OptionValu
 
     if (a == "--jobs")
     {
-        const std::string v = value();
-        char* end = nullptr;
-        const long n = std::strtol(v.c_str(), &end, 10);
-        if (v.empty() || *end || n < 1 || n > 1024)
-        {
-            std::fprintf(stderr, "error: --jobs takes a number of threads from 1 to 1024, not '%s'\n", v.c_str());
-            return 2;
-        }
-
-        o.jobs = static_cast<unsigned>(n);
-        return 0;
+        return ParseJobs(value(), o.jobs);
     }
 
     if (!tool.parse_option)

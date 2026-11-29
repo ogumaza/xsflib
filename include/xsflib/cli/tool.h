@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdio>
+#include <cstdlib>
 #include <exception>
 #include <filesystem>
 #include <set>
@@ -168,6 +169,27 @@ private:
     int& i_;
     bool missing_ = false;
 };
+
+// The most threads that --jobs accepts.
+inline constexpr unsigned kMaxJobs = 1024;
+
+// Reads `text`, the value of --jobs, into `jobs`: a number of threads from 1 to kMaxJobs. A missing value is the empty
+// text, and it gets the same error as any other text. Returns 0, or 2 after printing the error.
+inline int ParseJobs(const std::string& text, unsigned& jobs)
+{
+    char* end = nullptr;
+    const long n = std::strtol(text.c_str(), &end, 10);
+    if (text.empty() || *end || n < 1 || n > static_cast<long>(kMaxJobs))
+    {
+        std::fprintf(stderr, "error: --jobs takes a number of threads from 1 to %u, not '%s'\n", kMaxJobs,
+                     text.c_str());
+        return 2;
+    }
+
+    jobs = static_cast<unsigned>(n);
+
+    return 0;
+}
 
 // Reads the command line of a play or rip tool. -h and --help print the help to stdout with `usage(stdout)`. --version
 // prints the name and the version of the tool. `option(a, value)` takes the options of the tool. It returns -1 if `a`

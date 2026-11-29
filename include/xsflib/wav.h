@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 
-// WAV files of 16-bit PCM, and the header of a WAV file of PCM or IEEE float samples.
+// WAV files of 16-bit PCM, the header of a WAV file of PCM or IEEE float samples, and a reader of PCM and IEEE float
+// files into 16-bit channels.
 
 #pragma once
 
@@ -11,6 +12,7 @@
 #include <span>
 #include <vector>
 
+#include "xsflib/binary.h"
 #include "xsflib/bytes.h"
 
 namespace xsflib
@@ -68,5 +70,33 @@ inline std::vector<uint8_t> WavFile(std::span<const int16_t> samples, uint16_t c
 
     return file;
 }
+
+// The samples of a WAV file as 16-bit channels, with its rate and its loop, and what the file contained.
+struct WavContents
+{
+    std::vector<std::vector<int16_t>> channels; // one or more channels of the same length
+    bool loop = false;                          // only when loop_start < loop_end
+    uint32_t loop_start = 0;                    // the first sample of the loop
+    uint32_t loop_end = 0;                      // one past the last sample of the loop
+    uint32_t rate = 0;                          // samples per second
+    uint16_t bits = 16;                         // bits per sample in the file
+    bool floating = false;                      // floating-point samples
+    uint32_t loops = 0;                         // the loops in the smpl chunk
+    bool loop_forward = true;                   // the first loop plays forward
+    bool loop_endless = true;                   // the first loop repeats without end
+    std::size_t dropped = 0;                    // the bytes at the end of the data chunk that don't form a whole frame
+    std::size_t inexact = 0; // the samples whose 16-bit value isn't the value in the file: rounded, clamped or NaN
+};
+
+// Reads a WAV file: WAVE_FORMAT_PCM with 1 to 32 bits per sample, WAVE_FORMAT_IEEE_FLOAT with 32 or 64, or
+// WAVE_FORMAT_EXTENSIBLE with either subtype. Each sample becomes 16 bits. An 8-bit sample is unsigned, and becomes the
+// high byte. A deeper sample rounds to the nearest 16-bit value, half up. A floating-point sample scales by 32,768 and
+// rounds half away from zero. Both clamp to the 16-bit range. NaN becomes 0. The first loop of a smpl chunk becomes the
+// loop, from its start to the sample after its last, when it is within the samples. The size of the RIFF chunk can be
+// wrong: the chunks end at the end of the RIFF chunk or at the end of `bytes`, whichever comes first. A size too small
+// for the form type counts as unknown. The last chunk may have no pad byte. Throws FormatError, with the reason as its
+// message, for a file that isn't a RIFF WAVE file, a chunk that runs past the end, a missing fmt or data chunk, another
+// format, no channels, a rate of 0, and a block size that doesn't fit the format.
+WavContents ReadWav(std::span<const uint8_t> bytes);
 
 } // namespace xsflib

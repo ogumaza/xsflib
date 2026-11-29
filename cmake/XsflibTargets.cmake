@@ -104,11 +104,19 @@ endfunction()
 
 # Adds the test <project>_<name>_test from tests/<name>_test.cpp, linked with <project>::testing and the given
 # libraries, if <PROJECT>_TESTS is on. A project without a <PROJECT>_TESTS option always gets the test. A project
-# without <project>::testing links xsflib::testing.
+# without <project>::testing links xsflib::testing. SOURCE names the source file of a test that is in another folder.
+#
+#   xsflib_add_project_test(xyz files xyz::files)
+#   xsflib_add_project_test(xyz game xyz::files SOURCE ${CMAKE_CURRENT_LIST_DIR}/tests/game_test.cpp)
 function(xsflib_add_project_test project name)
+    cmake_parse_arguments(PARSE_ARGV 2 arg "" "SOURCE" "")
     string(TOUPPER ${project} upper)
     if (DEFINED ${upper}_TESTS AND NOT ${upper}_TESTS)
         return()
+    endif()
+
+    if (NOT arg_SOURCE)
+        set(arg_SOURCE ${PROJECT_SOURCE_DIR}/tests/${name}_test.cpp)
     endif()
 
     if (TARGET ${project}::testing)
@@ -116,8 +124,8 @@ function(xsflib_add_project_test project name)
     else()
         set(testing xsflib::testing)
     endif()
-    add_executable(${project}_${name}_test ${PROJECT_SOURCE_DIR}/tests/${name}_test.cpp)
-    target_link_libraries(${project}_${name}_test PRIVATE ${testing} ${ARGN})
+    add_executable(${project}_${name}_test ${arg_SOURCE})
+    target_link_libraries(${project}_${name}_test PRIVATE ${testing} ${arg_UNPARSED_ARGUMENTS})
     set_target_properties(${project}_${name}_test PROPERTIES CXX_EXTENSIONS OFF)
     xsflib_set_flags(${project}_${name}_test)
     add_test(NAME ${project}_${name} COMMAND ${project}_${name}_test)

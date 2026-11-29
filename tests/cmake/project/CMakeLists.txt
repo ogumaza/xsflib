@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: MIT
 
 # A project that starts as a project built on xsflib does, for project_test.cmake. The configure stops with an error
-# when xsflib_project gives the wrong options or adds the libraries wrongly. On macOS, the project also builds a bundle
-# that xsflib_sign_bundle signs.
+# when xsflib_project gives the wrong options or adds the libraries wrongly, and when xsflib_add_project_test builds a
+# test from the wrong file. On macOS, the project also builds a bundle that xsflib_sign_bundle signs.
 cmake_minimum_required(VERSION 3.20)
 project(xyz LANGUAGES CXX)
 
@@ -28,6 +28,24 @@ endforeach()
 if (NOT expected AND "-Wno-missing-designated-field-initializers" IN_LIST compile_options)
     message(FATAL_ERROR "the options for every target include another compiler's: ${compile_options}")
 endif()
+
+# xsflib_add_project_test builds a test from tests/<name>_test.cpp, or from the file that SOURCE names. Both link the
+# libraries given. The stand-in for xsflib::testing is a library without code.
+add_library(xyz_testing INTERFACE)
+add_library(xyz::testing ALIAS xyz_testing)
+add_library(xyz_files INTERFACE)
+xsflib_add_project_test(xyz usual xyz_files)
+xsflib_add_project_test(xyz elsewhere xyz_files SOURCE ${CMAKE_CURRENT_SOURCE_DIR}/elsewhere/other.cpp)
+foreach (test usual:tests/usual_test.cpp elsewhere:elsewhere/other.cpp)
+    string(REPLACE ":" ";" test ${test})
+    list(GET test 0 name)
+    list(GET test 1 source)
+    get_target_property(sources xyz_${name}_test SOURCES)
+    get_target_property(libraries xyz_${name}_test LINK_LIBRARIES)
+    if (NOT sources STREQUAL "${CMAKE_CURRENT_SOURCE_DIR}/${source}" OR NOT libraries STREQUAL "xyz::testing;xyz_files")
+        message(FATAL_ERROR "xyz_${name}_test has the sources ${sources} and the libraries ${libraries}")
+    endif()
+endforeach()
 
 if (APPLE)
     add_library(xyz_bundle MODULE bundle.cpp)

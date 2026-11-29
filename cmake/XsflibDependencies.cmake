@@ -244,11 +244,11 @@ if (NOT TARGET seqlib::seqlib)
             add_subdirectory(externals/seqlib EXCLUDE_FROM_ALL)
         endif()
     elseif (XSFLIB_INSTALL)
-        find_package(seqlib 1.0 REQUIRED)
+        find_package(seqlib 2.0 REQUIRED)
     else()
         # The copy is missing from a clone whose submodules weren't fetched recursively, such as a clone of a project
         # that contains xsflib as a submodule. The message gives the copy's folder relative to the top-level project.
-        find_package(seqlib 1.0 QUIET)
+        find_package(seqlib 2.0 QUIET)
         if (NOT seqlib_FOUND)
             file(RELATIVE_PATH xsflib_seqlib_folder ${CMAKE_SOURCE_DIR} ${PROJECT_SOURCE_DIR}/externals/seqlib)
             message(FATAL_ERROR "${xsflib_seqlib_folder} is missing, and CMake found no installed seqlib. "
