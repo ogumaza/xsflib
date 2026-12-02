@@ -171,6 +171,13 @@ find_package(xsflib 1.0 REQUIRED)
 target_link_libraries(my_player PRIVATE xsflib::psf)
 ```
 
+## Credits
+
+- **PSF** was developed by Neill Corlett. He and Necrosaro came up with the idea.
+- [foo_input_vio2sf](https://www.foobar2000.org/components/view/foo_input_vio2sf),
+  [foo_input_usf](https://www.foobar2000.org/components/view/foo_input_usf) and
+  [foo_input_gsf](https://www.foobar2000.org/components/view/foo_input_gsf), by kode54 (reference only, no code used)
+
 ## Licence
 
 xsflib is under the MIT licence (`LICENSE`). `THIRD-PARTY-NOTICES.md` lists the libraries it uses and their licences.

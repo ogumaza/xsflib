@@ -5,6 +5,7 @@
 #include "xsflib/binary.h"
 
 #include <cstdint>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -54,6 +55,29 @@ void TestLoadsAndStores()
 
     XSFLIB_CHECK(ByteSwap16(0x1234) == 0x3412);
     XSFLIB_CHECK(ByteSwap32(0x12345678) == 0x78563412);
+}
+
+// Le16At and Le32At read at an address of bytes that start at another address. A read gives nothing at an address that
+// isn't a multiple of the value's size, before the bytes, or where the value runs past their end.
+void TestReadsAtAnAddress()
+{
+    const std::vector<uint8_t> bytes = {0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88, 0x99};
+    constexpr uint32_t kStart = 0x02000000;
+
+    XSFLIB_CHECK(Le32At(bytes, kStart, kStart) == 0x44332211u);
+    XSFLIB_CHECK(Le32At(bytes, kStart, kStart + 4) == 0x88776655u);
+    XSFLIB_CHECK(!Le32At(bytes, kStart, kStart + 2));
+    XSFLIB_CHECK(!Le32At(bytes, kStart, kStart - 4));
+    XSFLIB_CHECK(!Le32At(bytes, kStart, kStart + 8));
+    XSFLIB_CHECK(!Le32At(std::span<const uint8_t>(bytes).first(3), kStart, kStart));
+
+    XSFLIB_CHECK(Le16At(bytes, kStart, kStart + 2) == 0x4433);
+    XSFLIB_CHECK(Le16At(bytes, kStart, kStart + 6) == 0x8877);
+    XSFLIB_CHECK(!Le16At(bytes, kStart, kStart + 1));
+    XSFLIB_CHECK(!Le16At(bytes, kStart, kStart - 2));
+    XSFLIB_CHECK(!Le16At(bytes, kStart, kStart + 8));
+    XSFLIB_CHECK(!Le16At(std::span<const uint8_t>(bytes).first(1), kStart, kStart));
+    XSFLIB_CHECK(!Le16At({}, 0, 0));
 }
 
 // The appends add the value's bytes, low byte first, after the bytes already in the vector. The appends write the same
@@ -184,6 +208,7 @@ int main()
     const auto tests = []
     {
         TestLoadsAndStores();
+        TestReadsAtAnAddress();
         TestAppends();
         TestBigEndianAppends();
         TestByteOrders();

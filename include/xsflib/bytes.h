@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: MIT
 
 // Big- and little-endian loads and stores on byte buffers. They give the same values on any host. The appends add
-// big- or little-endian values to the end of a byte vector.
+// big- or little-endian values to the end of a byte vector. Le16At and Le32At read code or data at the address that a
+// console gives it.
 
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
+#include <optional>
+#include <span>
 #include <vector>
 
 namespace xsflib
@@ -41,6 +45,42 @@ inline uint32_t LoadLe32(const uint8_t* p)
 inline uint64_t LoadLe64(const uint8_t* p)
 {
     return LoadLe32(p) | (static_cast<uint64_t>(LoadLe32(p + 4)) << 32);
+}
+
+namespace detail
+{
+
+// Whether `count` bytes whose first byte is at the address `start` contain all `size` bytes at `address`, a multiple
+// of `size`.
+constexpr bool HoldsAligned(std::size_t count, uint32_t start, uint32_t address, uint32_t size)
+{
+    return count >= size && address >= start && address % size == 0 && address - start <= count - size;
+}
+
+} // namespace detail
+
+// The little-endian halfword at `address` of `bytes`, whose first byte is at the address `start`. Nothing for an
+// address that isn't a multiple of 2, or whose halfword isn't all in `bytes`.
+inline std::optional<uint16_t> Le16At(std::span<const uint8_t> bytes, uint32_t start, uint32_t address)
+{
+    if (!detail::HoldsAligned(bytes.size(), start, address, 2))
+    {
+        return std::nullopt;
+    }
+
+    return LoadLe16(&bytes[address - start]);
+}
+
+// The little-endian word at `address` of `bytes`, whose first byte is at the address `start`. Nothing for an address
+// that isn't a multiple of 4, or whose word isn't all in `bytes`.
+inline std::optional<uint32_t> Le32At(std::span<const uint8_t> bytes, uint32_t start, uint32_t address)
+{
+    if (!detail::HoldsAligned(bytes.size(), start, address, 4))
+    {
+        return std::nullopt;
+    }
+
+    return LoadLe32(&bytes[address - start]);
 }
 
 inline void StoreBe16(uint8_t* p, uint16_t value)
