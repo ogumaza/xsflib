@@ -25,6 +25,14 @@ public:
     using std::runtime_error::runtime_error;
 };
 
+// A read past the end of the data. A Reader throws it in the wording that its options select. A caller tells such a
+// read from other bad input by this type, never by the message.
+class BoundsError : public FormatError
+{
+public:
+    using FormatError::FormatError;
+};
+
 // The wording of the message for a read past the end of the data.
 enum class BoundsMessage
 {
@@ -47,7 +55,7 @@ struct ReaderOptions
     std::string_view fixed_message = {};
 };
 
-// Reads values from a byte span in the byte order of the file. A read past the end throws FormatError.
+// Reads values from a byte span in the byte order of the file. A read past the end throws BoundsError.
 class Reader
 {
 public:
@@ -152,7 +160,7 @@ private:
     {
         if (off > data_.size() || len > data_.size() - off)
         {
-            throw FormatError(OutOfBounds(off));
+            throw BoundsError(OutOfBounds(off));
         }
     }
 

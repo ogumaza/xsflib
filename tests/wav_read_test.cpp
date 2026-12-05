@@ -269,6 +269,27 @@ void TestChunks()
     XSFLIB_CHECK((uneven.channels == std::vector<std::vector<int16_t>>{{1}, {2}}) && uneven.dropped == 2);
 }
 
+// ReadWavChunks gives the format of the fmt chunk, the subtype's in the extensible form, and the bytes of the first
+// data chunk and of the smpl chunk, without decoding them.
+void TestReadChunks()
+{
+    const std::vector<uint8_t> sampler = Sampler({{0, 1, 2, 0}});
+    const std::vector<uint8_t> plain = Riff({{"fmt ", Format(1, 2, 8000, 6, 24)}, {"data", {1, 2, 3, 4, 5, 6, 7}}});
+    const std::vector<uint8_t> looped =
+        Riff({{"fmt ", Extensible(3, 1, 44100, 8, 64)}, {"smpl", sampler}, {"data", {9, 9, 9, 9, 9, 9, 9, 9}}});
+
+    const xsflib::WavChunks chunks = xsflib::ReadWavChunks(plain);
+    const xsflib::WavChunks float_chunks = xsflib::ReadWavChunks(looped);
+
+    XSFLIB_CHECK(chunks.format.channels == 2 && chunks.format.rate == 8000 && chunks.format.block == 6);
+    XSFLIB_CHECK(chunks.format.bits == 24 && chunks.format.width == 3 && !chunks.format.floating);
+    XSFLIB_CHECK(
+        (std::vector<uint8_t>(chunks.data.begin(), chunks.data.end()) == std::vector<uint8_t>{1, 2, 3, 4, 5, 6, 7}));
+    XSFLIB_CHECK(!chunks.smpl);
+    XSFLIB_CHECK(float_chunks.format.floating && float_chunks.format.width == 8 && float_chunks.data.size() == 8);
+    XSFLIB_CHECK(float_chunks.smpl && float_chunks.smpl->size() == sampler.size());
+}
+
 // A file that isn't a WAV file, a chunk past the end, a missing or short fmt chunk, a missing data chunk, another
 // format, no channels, a rate of 0, a block that doesn't fit the format, and an extensible form that is short or has
 // another subtype are refused. A short fmt chunk is refused even when the bytes after it would complete it.
@@ -362,6 +383,7 @@ int main()
         TestSampleFormats();
         TestInexactSamples();
         TestChunks();
+        TestReadChunks();
         TestRefusals();
         TestRefusalMessages();
         TestLoops();

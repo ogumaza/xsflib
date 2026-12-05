@@ -86,6 +86,15 @@ void TestHex()
     XSFLIB_CHECK(xsflib::Hex(0xabc, 8, true) == "0x00000ABC");
 }
 
+void TestHexBytes()
+{
+    const std::vector<uint8_t> bytes = {0x0a, 0x1f, 0xc0};
+
+    XSFLIB_CHECK(xsflib::HexBytes(bytes) == "0a1fc0");
+    XSFLIB_CHECK(xsflib::HexBytes(bytes, true, " ") == "0A 1F C0");
+    XSFLIB_CHECK(xsflib::HexBytes({}).empty());
+}
+
 void TestParseInteger()
 {
     XSFLIB_CHECK(xsflib::ParseInteger("12") == 12);
@@ -153,6 +162,20 @@ void TestParseAssignment()
     XSFLIB_CHECK(!xsflib::ParseAssignment("1=-1", {.minus = false}) && xsflib::ParseAssignment("1=-1"));
 }
 
+void TestParseRange()
+{
+    // A range "FIRST-LAST" takes ParseInteger's numbers on either side of the first '-'.
+    const auto range = xsflib::ParseRange("3-0x10");
+    XSFLIB_CHECK(range && range->first == 3 && range->last == 16);
+
+    XSFLIB_CHECK(!xsflib::ParseRange("3") && !xsflib::ParseRange("-5") && !xsflib::ParseRange("3-"));
+    const auto widest = xsflib::ParseRange("0-2147483647");
+    XSFLIB_CHECK(widest && widest->last == 2147483647);
+    XSFLIB_CHECK(!xsflib::ParseRange("0-2147483648") && !xsflib::ParseRange("4294967295-1"));
+    XSFLIB_CHECK(!xsflib::ParseRange("3-4-5", {.minus = false}) && !xsflib::ParseRange(" 3-4") &&
+                 !xsflib::ParseRange("a-4"));
+}
+
 void TestSplitList()
 {
     // The items of a list lie between commas and white space. Separators may repeat, lead or trail.
@@ -210,10 +233,12 @@ int main()
         TestPaths();
         TestFiles();
         TestHex();
+        TestHexBytes();
         TestParseInteger();
         TestIntegerErrors();
         TestIntegerRules();
         TestParseAssignment();
+        TestParseRange();
         TestSplitList();
         TestReadDecimal();
         TestParsePlainDecimal();

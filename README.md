@@ -8,7 +8,7 @@ Each module is a static library. A project links the ones it uses.
 
 | Module | What it contains |
 |---|---|
-| `xsflib::common` | Byte order, bounds-checked reads of binary files, bits read from the top of each byte or word, ASCII and UTF-8 helpers, numbers as text, files and their UTF-8 paths, WAV files, SHA-1, SHA-256, memory images and the time since a point of the steady clock |
+| `xsflib::common` | Byte order, bounds-checked reads of binary files, bytes mapped at an address, bits read from the top of each byte or word, ASCII and UTF-8 helpers, numbers as text, files and their UTF-8 paths, WAV files, SHA-1, SHA-256, memory images, the time since a point of the steady clock, and exceptions that hold the kind of a failure beside the message (`kind_error.h`) |
 | `xsflib::console` | A command-line tool's console: the arguments in UTF-8 on Windows, UTF-8 or line-buffered output, and a window that waits before it closes |
 | `xsflib::psf_container` | The PSF container without zlib: the header, the tags and the times in them. A reader passes its decompressor |
 | `xsflib::psf` | The PSF container with zlib's decompressor and writer. Also the programs and sets of the formats that copy a set's files into their programs, and of the formats that keep each file once. The walk over a set's files that those loaders use serves other formats too |
@@ -74,8 +74,10 @@ The channel log records a sound's output and its channels. Two logs of one sound
 It reads FLAC recordings with libFLAC (`testing/flac.h`, which requires `xsflib::flac`). It also counts the cases in
 which a model of the game code and the game code differ (`testing/oracle_tally.h`). It reads a test's file whole
 (`testing/files.h`), checks a timing of the length analysis (`testing/timing.h`) and compares two floating-point values
-within an absolute tolerance (`testing/near.h`). A test program that writes the files it builds for another program
-reads `--write <folder>` and writes them with `testing/write_mode.h`.
+within an absolute tolerance (`testing/near.h`). It gives the kind of the `KindError` that a call throws
+(`testing/kind_of.h`). A test program that writes the files it builds for another program reads `--write <folder>` and
+writes them with `testing/write_mode.h`. A check of a model against a game's code compares a record in the game's
+memory with the model's copy through `testing/records.h`.
 
 `cmake/XsflibApps.cmake` builds common parts of a program: the Windows version resource, the UTF-8 code page and the
 large address space of a 32-bit program, the macOS droplet apps, the foobar2000 component and the XMPlay plugin. A

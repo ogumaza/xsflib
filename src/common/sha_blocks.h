@@ -10,7 +10,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
-#include <string>
 
 #include "xsflib/bytes.h"
 
@@ -79,20 +78,6 @@ typename Hash::Digest ShaOf(std::span<const uint8_t> data)
     hash.Update(data);
 
     return hash.Finish();
-}
-
-// A digest as lowercase hex digits.
-inline std::string ShaHex(std::span<const uint8_t> digest)
-{
-    static const char kDigits[] = "0123456789abcdef";
-    std::string out;
-    for (const uint8_t byte : digest)
-    {
-        out += kDigits[byte >> 4];
-        out += kDigits[byte & 15];
-    }
-
-    return out;
 }
 
 } // namespace xsflib::detail

@@ -11,6 +11,7 @@
 
 #include "sha_blocks.h"
 #include "xsflib/bytes.h"
+#include "xsflib/text.h"
 
 namespace xsflib
 {
@@ -57,7 +58,7 @@ Sha256::Digest Sha256::Of(std::span<const uint8_t> data)
 
 std::string Sha256::Hex(const Digest& digest)
 {
-    return detail::ShaHex(digest);
+    return HexBytes(digest);
 }
 
 // One block of the message (FIPS 180-4, 6.2.2).

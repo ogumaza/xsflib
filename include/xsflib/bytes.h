@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
 
 // Big- and little-endian loads and stores on byte buffers. They give the same values on any host. The appends add
-// big- or little-endian values to the end of a byte vector. Le16At and Le32At read code or data at the address that a
-// console gives it.
+// big- or little-endian values to the end of a byte vector. Holds tests whether bytes at a start address contain a
+// range. Le16At and Le32At read code or data at the address that a console gives it. LoadBe16OrZero and LoadBe32OrZero
+// read at an offset of a span, and give 0 past its end.
 
 #pragma once
 
@@ -47,6 +48,13 @@ inline uint64_t LoadLe64(const uint8_t* p)
     return LoadLe32(p) | (static_cast<uint64_t>(LoadLe32(p + 4)) << 32);
 }
 
+// Whether `count` bytes whose first byte is at the address `start` contain all `size` bytes at `address`. A `size` of 1
+// tests one address. The test can't wrap around, whatever the values.
+constexpr bool Holds(std::size_t count, uint64_t start, uint64_t address, uint64_t size)
+{
+    return address >= start && address - start <= count && count - (address - start) >= size;
+}
+
 namespace detail
 {
 
@@ -54,7 +62,7 @@ namespace detail
 // of `size`.
 constexpr bool HoldsAligned(std::size_t count, uint32_t start, uint32_t address, uint32_t size)
 {
-    return count >= size && address >= start && address % size == 0 && address - start <= count - size;
+    return address % size == 0 && Holds(count, start, address, size);
 }
 
 } // namespace detail
@@ -81,6 +89,18 @@ inline std::optional<uint32_t> Le32At(std::span<const uint8_t> bytes, uint32_t s
     }
 
     return LoadLe32(&bytes[address - start]);
+}
+
+// The big-endian halfword at `offset` of `bytes`, at any alignment. 0 where the halfword isn't all in `bytes`.
+inline uint16_t LoadBe16OrZero(std::span<const uint8_t> bytes, std::size_t offset)
+{
+    return Holds(bytes.size(), 0, offset, 2) ? LoadBe16(bytes.data() + offset) : uint16_t{0};
+}
+
+// The big-endian word at `offset` of `bytes`, at any alignment. 0 where the word isn't all in `bytes`.
+inline uint32_t LoadBe32OrZero(std::span<const uint8_t> bytes, std::size_t offset)
+{
+    return Holds(bytes.size(), 0, offset, 4) ? LoadBe32(bytes.data() + offset) : 0;
 }
 
 inline void StoreBe16(uint8_t* p, uint16_t value)

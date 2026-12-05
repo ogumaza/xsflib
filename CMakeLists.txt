@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 
 cmake_minimum_required(VERSION 3.20)
-project(xsflib VERSION 1.14.1 LANGUAGES C CXX)
+project(xsflib VERSION 1.15.0 LANGUAGES C CXX)
 
 # CMake 3.20 has no PROJECT_IS_TOP_LEVEL. xsflib is the top-level project when the build starts in its folder.
 if (CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
@@ -79,8 +79,9 @@ xsflib_add_test(testing_oracle_tally)
 # The comparison of two floating-point values within a tolerance.
 xsflib_add_test(testing_near)
 
-# The common files: byte order, bounds-checked reads, bits read from the top, ASCII, UTF-8 names, numbers as text, files
-# and their UTF-8 paths, WAV files, SHA-1, SHA-256, memory images and the time since a point of the steady clock.
+# The common files: byte order, bounds-checked reads, bytes mapped at an address, bits read from the top, ASCII, UTF-8
+# names, numbers as text, files and their UTF-8 paths, WAV files, SHA-1, SHA-256, memory images, the time since a point
+# of the steady clock and exceptions that hold a kind.
 xsflib_add_library(common src/common/files.cpp src/common/sha1.cpp src/common/sha256.cpp src/common/text.cpp
                    src/common/utf8.cpp src/common/utf16.cpp src/common/plain_decimal.cpp src/common/wav.cpp)
 xsflib_add_test(ascii xsflib::common)
@@ -88,11 +89,15 @@ xsflib_add_test(binary xsflib::common)
 xsflib_add_test(bits xsflib::common)
 xsflib_add_test(elapsed xsflib::common)
 xsflib_add_test(files xsflib::common)
+xsflib_add_test(mapped_bytes xsflib::common)
+xsflib_add_test(kind_error xsflib::common)
 xsflib_add_test(sha xsflib::common)
+xsflib_add_test(text xsflib::common)
 xsflib_add_test(utf8 xsflib::common)
 xsflib_add_test(utf16 xsflib::common)
 xsflib_add_test(samples_sha256 xsflib::common)
 xsflib_add_test(testing_write_mode xsflib::common)
+xsflib_add_test(testing_records xsflib::common)
 xsflib_add_test(memory_image xsflib::common)
 xsflib_add_test(wav xsflib::common seqlib::seqlib)
 xsflib_add_test(wav_read xsflib::common seqlib::seqlib)

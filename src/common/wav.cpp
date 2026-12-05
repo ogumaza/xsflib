@@ -80,20 +80,9 @@ std::optional<Chunk> FirstChunk(const std::vector<Chunk>& chunks, std::string_vi
     return std::nullopt;
 }
 
-// The values in a fmt chunk.
-struct Format
-{
-    uint16_t channels = 0;
-    uint32_t rate = 0;     // samples per second
-    uint16_t block = 0;    // bytes per frame: one sample of each channel
-    uint16_t bits = 0;     // bits per sample
-    bool floating = false; // floating-point samples
-    std::size_t width = 0; // bytes per sample
-};
-
 // Whether the samples of `format` fit their width. A floating-point sample has 32 or 64 bits, in 4 or 8 bytes. A PCM
 // sample has 1 to 32 bits, in the fewest bytes that contain them.
-bool SamplesFit(const Format& format)
+bool SamplesFit(const WavFormat& format)
 {
     if (format.floating)
     {
@@ -106,11 +95,11 @@ bool SamplesFit(const Format& format)
 // Reads the fmt chunk `fmt` in `bytes`. The chunk contains 16 bytes or more. In the extensible form, the subtype sets
 // the format. Throws FormatError for a format other than PCM and IEEE float, no channels, a rate of 0, and a block that
 // doesn't fit the format.
-Format ReadFormat(std::span<const uint8_t> bytes, const Chunk& fmt)
+WavFormat ReadFormat(std::span<const uint8_t> bytes, const Chunk& fmt)
 {
     const uint8_t* f = bytes.data() + fmt.start;
     uint16_t tag = LoadLe16(f);
-    Format format;
+    WavFormat format;
     format.channels = LoadLe16(f + 2);
     format.rate = LoadLe32(f + 4);
     format.block = LoadLe16(f + 12);
@@ -195,20 +184,20 @@ int16_t FloatSample(const uint8_t* p, std::size_t width, std::size_t& inexact)
     return static_cast<int16_t>(rounded);
 }
 
-// Reads the smpl chunk `smpl` in `bytes` into `contents`: the number of loops, and the type and the number of plays of
-// the first loop. That loop becomes the loop of `contents` when it is within the `frames` frames. The chunk stores the
-// last sample of a loop. `loop_end` is the sample after it. A chunk too short to contain the number of loops sets
-// nothing. One too short to contain the first loop sets only the number of loops.
-void ReadLoop(std::span<const uint8_t> bytes, const Chunk& smpl, std::size_t frames, WavContents& contents)
+// Reads the smpl chunk `smpl` into `contents`: the number of loops, and the type and the number of plays of the first
+// loop. That loop becomes the loop of `contents` when it is within the `frames` frames. The chunk stores the last
+// sample of a loop. `loop_end` is the sample after it. A chunk too short to contain the number of loops sets nothing.
+// One too short to contain the first loop sets only the number of loops.
+void ReadLoop(std::span<const uint8_t> smpl, std::size_t frames, WavContents& contents)
 {
-    if (smpl.size < kLoops)
+    if (smpl.size() < kLoops)
     {
         return;
     }
 
-    const uint8_t* s = bytes.data() + smpl.start;
+    const uint8_t* s = smpl.data();
     contents.loops = LoadLe32(s + kLoopCount);
-    if (contents.loops == 0 || smpl.size < kLoops + kLoopSize)
+    if (contents.loops == 0 || smpl.size() < kLoops + kLoopSize)
     {
         return;
     }
@@ -226,9 +215,15 @@ void ReadLoop(std::span<const uint8_t> bytes, const Chunk& smpl, std::size_t fra
     }
 }
 
+// The bytes of `chunk` in `bytes`.
+std::span<const uint8_t> BytesOf(std::span<const uint8_t> bytes, const Chunk& chunk)
+{
+    return bytes.subspan(chunk.start, chunk.size);
+}
+
 } // namespace
 
-WavContents ReadWav(std::span<const uint8_t> bytes)
+WavChunks ReadWavChunks(std::span<const uint8_t> bytes)
 {
     // The RIFF form, and the first chunk of each kind. The size of the form can be wrong. A size too small for the form
     // type counts as unknown.
@@ -247,33 +242,47 @@ WavContents ReadWav(std::span<const uint8_t> bytes)
     {
         throw FormatError("no fmt chunk of 16 bytes or more");
     }
-    const Format format = ReadFormat(bytes, *fmt);
+    WavChunks parts;
+    parts.format = ReadFormat(bytes, *fmt);
+    if (!data)
+    {
+        throw FormatError("no data chunk");
+    }
+    parts.data = BytesOf(bytes, *data);
+    if (smpl)
+    {
+        parts.smpl = BytesOf(bytes, *smpl);
+    }
+
+    return parts;
+}
+
+WavContents ReadWav(std::span<const uint8_t> bytes)
+{
+    const WavChunks parts = ReadWavChunks(bytes);
+    const WavFormat& format = parts.format;
     WavContents contents;
     contents.rate = format.rate;
     contents.bits = format.bits;
     contents.floating = format.floating;
 
     // The samples. Bytes that don't form a whole frame are dropped.
-    if (!data)
-    {
-        throw FormatError("no data chunk");
-    }
-    const std::size_t frames = data->size / format.block;
-    contents.dropped = data->size % format.block;
+    const std::size_t frames = parts.data.size() / format.block;
+    contents.dropped = parts.data.size() % format.block;
     contents.channels.assign(format.channels, std::vector<int16_t>(frames));
     const auto sample = format.floating ? FloatSample : PcmSample;
     for (std::size_t frame = 0; frame < frames; frame++)
     {
         for (std::size_t channel = 0; channel < format.channels; channel++)
         {
-            const uint8_t* p = bytes.data() + data->start + frame * format.block + channel * format.width;
+            const uint8_t* p = parts.data.data() + frame * format.block + channel * format.width;
             contents.channels[channel][frame] = sample(p, format.width, contents.inexact);
         }
     }
 
-    if (smpl)
+    if (parts.smpl)
     {
-        ReadLoop(bytes, *smpl, frames, contents);
+        ReadLoop(*parts.smpl, frames, contents);
     }
 
     return contents;

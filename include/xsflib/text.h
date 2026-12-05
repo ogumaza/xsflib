@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: MIT
 
-// Numbers as text, the same in every locale: hex for messages, decimals, and whole numbers and assignments "N=V" from
-// options and tags. SplitList gives the items of a list in an option or a tag.
+// Numbers as text, the same in every locale: hex for messages, decimals, and whole numbers, assignments "N=V" and
+// ranges "FIRST-LAST" from options and tags. SplitList gives the items of a list in an option or a tag. Plural and
+// Counted give the words of a count in a message.
 
 #pragma once
 
+#include <concepts>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -18,6 +21,10 @@ namespace xsflib
 // `value` in hex with a 0x prefix and at least `digits` digits: "0x1f", or "0x0000001f" with 8 digits. With `upper`,
 // the digits are capitals: "0x0000001F".
 std::string Hex(uint32_t value, int digits = 0, bool upper = false);
+
+// `bytes` in hex, two digits for each byte and no prefix, with `separator` between two bytes: "0a1f", or "0A 1F" with
+// `upper` and a space.
+std::string HexBytes(std::span<const uint8_t> bytes, bool upper = false, std::string_view separator = {});
 
 // A number read from the start of a text, and the number of characters it took.
 struct DecimalNumber
@@ -86,6 +93,18 @@ struct Assignment
 // Returns nothing if `text` has no '=' or either side isn't such a number. The caller checks the range of each number.
 std::optional<Assignment> ParseAssignment(std::string_view text, const IntegerRules& rules = {});
 
+// A range "FIRST-LAST" of two whole numbers, such as the songs that a tool checks.
+struct IntegerRange
+{
+    int first = 0;
+    int last = 0;
+};
+
+// One range "FIRST-LAST", the whole of `text`: numbers that ParseInteger reads by `rules` before and after the first
+// '-'. The first '-' ends FIRST. FIRST therefore takes no minus sign. Returns nothing if `text` has no '-', or if
+// either side isn't such a number or is outside the range of int.
+std::optional<IntegerRange> ParseRange(std::string_view text, const IntegerRules& rules = {});
+
 // The characters that separate the items of a list in an option or a tag, such as "0=1, 17=-1": commas and white space,
 // line breaks included.
 inline constexpr std::string_view kListSeparators = ", \t\r\n";
@@ -93,5 +112,19 @@ inline constexpr std::string_view kListSeparators = ", \t\r\n";
 // The items of a list in `text`: the runs of characters between kListSeparators, in order. Separators may repeat, and
 // may come first or last. A text of separators alone has no items.
 std::vector<std::string_view> SplitList(std::string_view text);
+
+// `one` for a count of 1, and `many` for any other count, such as "it" and "them".
+template <std::integral Count>
+std::string Plural(Count count, std::string_view one, std::string_view many)
+{
+    return std::string(count == 1 ? one : many);
+}
+
+// A count and its noun, such as "1 bank" or "40 banks".
+template <std::integral Count>
+std::string Counted(Count count, std::string_view one, std::string_view many)
+{
+    return std::to_string(count) + " " + Plural(count, one, many);
+}
 
 } // namespace xsflib

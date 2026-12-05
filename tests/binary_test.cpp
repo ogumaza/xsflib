@@ -4,7 +4,9 @@
 
 #include "xsflib/binary.h"
 
+#include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <span>
 #include <string>
 #include <vector>
@@ -57,6 +59,27 @@ void TestLoadsAndStores()
     XSFLIB_CHECK(ByteSwap32(0x12345678) == 0x78563412);
 }
 
+// Holds tests whether bytes at a start address contain a range: none before the start, none past the end, and none
+// where a range larger than the bytes, or an address near the top, would wrap around in a sum.
+void TestRangeAtAnAddress()
+{
+    constexpr uint64_t kStart = 0x03000000;
+    constexpr std::size_t kCount = 0x8000;
+
+    XSFLIB_CHECK(Holds(kCount, kStart, kStart, 1));
+    XSFLIB_CHECK(Holds(kCount, kStart, kStart, kCount));
+    XSFLIB_CHECK(Holds(kCount, kStart, kStart + kCount - 1, 1));
+    XSFLIB_CHECK(Holds(kCount, kStart, kStart + kCount - 4, 4));
+    XSFLIB_CHECK(Holds(kCount, kStart, kStart + kCount, 0));
+    XSFLIB_CHECK(!Holds(kCount, kStart, kStart + kCount, 1));
+    XSFLIB_CHECK(!Holds(kCount, kStart, kStart + kCount - 3, 4));
+    XSFLIB_CHECK(!Holds(kCount, kStart, kStart - 1, 1));
+    XSFLIB_CHECK(!Holds(kCount, kStart, kStart, kCount + 1));
+    XSFLIB_CHECK(!Holds(kCount, kStart, 0x08000000, 0x10000));
+    XSFLIB_CHECK(!Holds(kCount, kStart, std::numeric_limits<uint64_t>::max(), 2));
+    XSFLIB_CHECK(!Holds(0, 0, 0, 1));
+}
+
 // Le16At and Le32At read at an address of bytes that start at another address. A read gives nothing at an address that
 // isn't a multiple of the value's size, before the bytes, or where the value runs past their end.
 void TestReadsAtAnAddress()
@@ -78,6 +101,28 @@ void TestReadsAtAnAddress()
     XSFLIB_CHECK(!Le16At(bytes, kStart, kStart + 8));
     XSFLIB_CHECK(!Le16At(std::span<const uint8_t>(bytes).first(1), kStart, kStart));
     XSFLIB_CHECK(!Le16At({}, 0, 0));
+}
+
+// LoadBe16OrZero and LoadBe32OrZero read at any offset, and give 0 where the value runs past the end of the bytes.
+void TestBigEndianReadsAtAnOffset()
+{
+    const std::vector<uint8_t> bytes = {0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88, 0x99};
+    constexpr std::size_t kFar = std::numeric_limits<std::size_t>::max();
+
+    XSFLIB_CHECK(LoadBe32OrZero(bytes, 0) == 0x11223344u);
+    XSFLIB_CHECK(LoadBe32OrZero(bytes, 3) == 0x44556677u);
+    XSFLIB_CHECK(LoadBe32OrZero(bytes, 5) == 0x66778899u);
+    XSFLIB_CHECK(LoadBe32OrZero(bytes, 6) == 0);
+    XSFLIB_CHECK(LoadBe32OrZero(bytes, 9) == 0);
+    XSFLIB_CHECK(LoadBe32OrZero(bytes, kFar) == 0);
+    XSFLIB_CHECK(LoadBe32OrZero(std::span<const uint8_t>(bytes).first(3), 0) == 0);
+
+    XSFLIB_CHECK(LoadBe16OrZero(bytes, 0) == 0x1122);
+    XSFLIB_CHECK(LoadBe16OrZero(bytes, 3) == 0x4455);
+    XSFLIB_CHECK(LoadBe16OrZero(bytes, 7) == 0x8899);
+    XSFLIB_CHECK(LoadBe16OrZero(bytes, 8) == 0);
+    XSFLIB_CHECK(LoadBe16OrZero(bytes, kFar) == 0);
+    XSFLIB_CHECK(LoadBe16OrZero({}, 0) == 0);
 }
 
 // The appends add the value's bytes, low byte first, after the bytes already in the vector. The appends write the same
@@ -153,7 +198,7 @@ void TestByteOrders()
     XSFLIB_CHECK(le.F32(4) == 1.0f);
 }
 
-// A read past the end throws FormatError with the wording that the options select.
+// A read past the end throws BoundsError, a FormatError, with the wording that the options select.
 void TestBounds()
 {
     const std::vector<uint8_t> kData = {1, 2, 3, 4, 5, 6};
@@ -161,25 +206,27 @@ void TestBounds()
     const Reader plain(kData);
     const Reader cut(kData, false, ReaderOptions{BoundsMessage::kCutShort});
 
-    Check(ErrorOf<FormatError>([&] { plain.U32(4); }) == "read out of bounds at offset 4", "U32 past the end");
-    Check(ErrorOf<FormatError>([&] { plain.U8(6); }) == "read out of bounds at offset 6", "U8 at the end");
-    Check(ErrorOf<FormatError>([&] { plain.Sub(2, 5); }) == "read out of bounds at offset 2", "Sub past the end");
-    Check(ErrorOf<FormatError>([&] { plain.Magic(3, "ABCD"); }) == "read out of bounds at offset 3",
+    Check(ErrorOf<BoundsError>([&] { plain.U32(4); }) == "read out of bounds at offset 4", "U32 past the end");
+    Check(ErrorOf<BoundsError>([&] { plain.U8(6); }) == "read out of bounds at offset 6", "U8 at the end");
+    Check(ErrorOf<BoundsError>([&] { plain.Sub(2, 5); }) == "read out of bounds at offset 2", "Sub past the end");
+    Check(ErrorOf<BoundsError>([&] { plain.Magic(3, "ABCD"); }) == "read out of bounds at offset 3",
           "Magic past the end");
     Check(
-        ErrorOf<FormatError>([&] { cut.U16(5); }) == "the data ends before offset 5 (the file is cut short or damaged)",
+        ErrorOf<BoundsError>([&] { cut.U16(5); }) == "the data ends before offset 5 (the file is cut short or damaged)",
         "the cut-short wording");
 
     const Reader past(kData, true, ReaderOptions{BoundsMessage::kRunsPastEnd});
-    Check(ErrorOf<FormatError>([&] { past.U32(3); }) == "a read at offset 3 runs past the end of the data",
+    Check(ErrorOf<BoundsError>([&] { past.U32(3); }) == "a read at offset 3 runs past the end of the data",
           "the runs-past wording");
 
     const Reader fixed(kData, true, ReaderOptions{.bounds_message = BoundsMessage::kFixed, .fixed_message = "damaged"});
-    Check(ErrorOf<FormatError>([&] { fixed.U8(6); }) == "damaged", "a fixed message without the offset");
+    Check(ErrorOf<BoundsError>([&] { fixed.U8(6); }) == "damaged", "a fixed message without the offset");
 
-    Check(ErrorOf<FormatError>([&] { plain.U16(4); }).empty(), "U16 that ends at the end");
+    Check(ErrorOf<BoundsError>([&] { plain.U16(4); }).empty(), "U16 that ends at the end");
     Check(plain.Sub(2, 4).size() == 4 && plain.Sub(2, 4)[0] == 3, "Sub's bytes");
-    Check(ErrorOf<FormatError>([&] { plain.S32(3); }) == "read out of bounds at offset 3", "S32 past the end");
+    Check(ErrorOf<BoundsError>([&] { plain.S32(3); }) == "read out of bounds at offset 3", "S32 past the end");
+    Check(ErrorOf<FormatError>([&] { plain.U32(4); }) == "read out of bounds at offset 4",
+          "a read past the end is a FormatError too");
 }
 
 void TestStringsAndMagic()
@@ -208,7 +255,9 @@ int main()
     const auto tests = []
     {
         TestLoadsAndStores();
+        TestRangeAtAnAddress();
         TestReadsAtAnAddress();
+        TestBigEndianReadsAtAnOffset();
         TestAppends();
         TestBigEndianAppends();
         TestByteOrders();

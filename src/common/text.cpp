@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <system_error>
+#include <utility>
 #include <vector>
 
 namespace xsflib
@@ -135,6 +136,26 @@ double ScaleByPowerOfTen(uint64_t digits, int exponent)
     return exponent < 0 ? value / kPowersOfTen[-exponent] : value * kPowersOfTen[exponent];
 }
 
+// The two numbers that ParseInteger reads by `rules` before and after the first `separator`, the whole of `text`. Gives
+// nothing if `text` has no `separator` or either side isn't such a number.
+std::optional<std::pair<int64_t, int64_t>> ParsePair(std::string_view text, char separator, const IntegerRules& rules)
+{
+    const std::size_t at = text.find(separator);
+    if (at == std::string_view::npos)
+    {
+        return std::nullopt;
+    }
+
+    const std::optional<int64_t> first = ParseInteger(text.substr(0, at), rules);
+    const std::optional<int64_t> second = ParseInteger(text.substr(at + 1), rules);
+    if (!first || !second)
+    {
+        return std::nullopt;
+    }
+
+    return std::pair(*first, *second);
+}
+
 } // namespace
 
 std::string Hex(uint32_t value, int digits, bool upper)
@@ -143,6 +164,24 @@ std::string Hex(uint32_t value, int digits, bool upper)
     std::snprintf(buf, sizeof(buf), upper ? "0x%0*X" : "0x%0*x", digits, static_cast<unsigned>(value));
 
     return buf;
+}
+
+std::string HexBytes(std::span<const uint8_t> bytes, bool upper, std::string_view separator)
+{
+    const char* digits = upper ? "0123456789ABCDEF" : "0123456789abcdef";
+    std::string text;
+    for (std::size_t i = 0; i < bytes.size(); i++)
+    {
+        if (i > 0)
+        {
+            text += separator;
+        }
+
+        text += digits[bytes[i] >> 4];
+        text += digits[bytes[i] & 0xF];
+    }
+
+    return text;
 }
 
 std::optional<int64_t> ParseInteger(std::string_view text, const IntegerRules& rules, IntegerError* error)
@@ -203,20 +242,24 @@ std::optional<int64_t> ParseInteger(std::string_view text, const IntegerRules& r
 
 std::optional<Assignment> ParseAssignment(std::string_view text, const IntegerRules& rules)
 {
-    const std::size_t equals = text.find('=');
-    if (equals == std::string_view::npos)
+    const std::optional<std::pair<int64_t, int64_t>> numbers = ParsePair(text, '=', rules);
+    if (!numbers)
     {
         return std::nullopt;
     }
 
-    const std::optional<int64_t> index = ParseInteger(text.substr(0, equals), rules);
-    const std::optional<int64_t> value = ParseInteger(text.substr(equals + 1), rules);
-    if (!index || !value)
+    return Assignment{numbers->first, numbers->second};
+}
+
+std::optional<IntegerRange> ParseRange(std::string_view text, const IntegerRules& rules)
+{
+    const std::optional<std::pair<int64_t, int64_t>> numbers = ParsePair(text, '-', rules);
+    if (!numbers || !std::in_range<int>(numbers->first) || !std::in_range<int>(numbers->second))
     {
         return std::nullopt;
     }
 
-    return Assignment{*index, *value};
+    return IntegerRange{static_cast<int>(numbers->first), static_cast<int>(numbers->second)};
 }
 
 std::vector<std::string_view> SplitList(std::string_view text)

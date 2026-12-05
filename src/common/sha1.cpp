@@ -9,6 +9,7 @@
 
 #include "sha_blocks.h"
 #include "xsflib/bytes.h"
+#include "xsflib/text.h"
 
 namespace xsflib
 {
@@ -36,7 +37,7 @@ Sha1::Digest Sha1::Of(std::span<const uint8_t> data)
 
 std::string Sha1::Hex(const Digest& digest)
 {
-    return detail::ShaHex(digest);
+    return HexBytes(digest);
 }
 
 void Sha1::Block(const uint8_t* block)
