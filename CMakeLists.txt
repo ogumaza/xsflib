@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 
 cmake_minimum_required(VERSION 3.20)
-project(xsflib VERSION 1.15.1 LANGUAGES C CXX)
+project(xsflib VERSION 1.15.2 LANGUAGES C CXX)
 
 # CMake 3.20 has no PROJECT_IS_TOP_LEVEL. xsflib is the top-level project when the build starts in its folder.
 if (CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
@@ -98,6 +98,7 @@ xsflib_add_test(utf16 xsflib::common)
 xsflib_add_test(samples_sha256 xsflib::common)
 xsflib_add_test(testing_write_mode xsflib::common)
 xsflib_add_test(testing_records xsflib::common)
+xsflib_add_test(testing_capture xsflib::common)
 xsflib_add_test(memory_image xsflib::common)
 xsflib_add_test(wav xsflib::common seqlib::seqlib)
 xsflib_add_test(wav_read xsflib::common seqlib::seqlib)

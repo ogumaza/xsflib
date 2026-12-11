@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "xsflib/cli/parallel.h"
+#include "xsflib/cli/progress_ticker.h"
 #include "xsflib/elapsed.h"
 
 namespace xsflib::cli
@@ -71,6 +72,11 @@ struct AnalysisSettings
     // If not null, gets the seconds that `analyze` took for each job, in the order of the jobs. A job that doesn't run
     // gets infinity. The seconds of one pass can be the costs of a later pass over the same jobs.
     std::vector<double>* seconds = nullptr;
+
+    // The longest time without a progress line while the jobs run. A line with the count 0 comes as the jobs start, and
+    // when no line has come for this long, a line with the counts so far comes, such as "  analyzed 37 of 250". A long
+    // job then doesn't leave the tool silent. Zero turns both off: only the lines by count come.
+    std::chrono::steady_clock::duration progress_interval = kProgressInterval;
 };
 
 // Length analysis of each job, spread over `threads` threads. `analyze(job)` analyzes one job, sets its `timing` and
@@ -78,7 +84,8 @@ struct AnalysisSettings
 // reports a failed analysis by returning true with `timing` left empty. AnalyzeLengths then prints a warning for the
 // job. It prints one too for a job whose timing is at the limit (rip::Timing::at_limit), with the length that the
 // timing gives. `analyze` mustn't throw anything but std::bad_alloc. An analysis that runs out of memory stops them all
-// and throws. The costs in `settings` set the order in which the jobs start.
+// and throws. The costs in `settings` set the order in which the jobs start. The progress lines come by count, at the
+// start and by time (AnalysisSettings::progress_interval).
 template <typename Job, typename Analyze>
 void AnalyzeLengths(std::vector<Job>& jobs, unsigned threads, const Analyze& analyze,
                     const AnalysisSettings& settings = {})
@@ -94,6 +101,16 @@ void AnalyzeLengths(std::vector<Job>& jobs, unsigned threads, const Analyze& ana
     }
 
     std::atomic<std::size_t> done{0};
+    const auto progress_line = [&settings, &jobs](std::size_t n)
+    {
+        return "  " + settings.progress + " " + std::to_string(n) + " of " + std::to_string(jobs.size());
+    };
+    const auto line_by_time = [&progress_line, &done]
+    {
+        return progress_line(done);
+    };
+    ProgressTicker ticker(settings.stream, settings.progress_interval, line_by_time);
+
     const auto analyze_job = [&](std::size_t k)
     {
         const std::size_t i = order[k];
@@ -123,9 +140,14 @@ void AnalyzeLengths(std::vector<Job>& jobs, unsigned threads, const Analyze& ana
         const std::size_t n = ++done;
         if (n % settings.progress_every == 0 || n == jobs.size())
         {
-            std::fprintf(settings.stream, "  %s %zu of %zu\n", settings.progress.c_str(), n, jobs.size());
+            ticker.Print(progress_line(n));
         }
     };
+
+    if (settings.progress_interval > std::chrono::steady_clock::duration::zero() && !jobs.empty())
+    {
+        ticker.Print(progress_line(0));
+    }
 
     // When an analysis runs out of memory, no other job starts.
     try

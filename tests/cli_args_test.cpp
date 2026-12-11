@@ -10,21 +10,15 @@
 #include <fstream>
 #include <functional>
 #include <initializer_list>
-#include <iterator>
 #include <string>
 #include <vector>
-
-#if defined(_WIN32)
-#include <io.h>
-#else
-#include <unistd.h>
-#endif
 
 #include "xsflib/cli/play.h"
 #include "xsflib/cli/rip.h"
 #include "xsflib/cli/tool.h"
 #include "xsflib/player/playback.h"
 #include "xsflib/rip/tool.h"
+#include "xsflib/testing/capture.h"
 #include "xsflib/testing/check.h"
 #include "xsflib/testing/command_line.h"
 #include "xsflib/testing/temp_folder.h"
@@ -34,101 +28,8 @@ namespace
 
 namespace fs = std::filesystem;
 
-// The descriptors of the C streams, for Redirect.
-int Descriptor(std::FILE* stream)
-{
-#if defined(_WIN32)
-    return _fileno(stream);
-#else
-    return fileno(stream);
-#endif
-}
-
-int Duplicate(int descriptor)
-{
-#if defined(_WIN32)
-    return _dup(descriptor);
-#else
-    return dup(descriptor);
-#endif
-}
-
-void Replace(int from, int to)
-{
-#if defined(_WIN32)
-    _dup2(from, to);
-#else
-    dup2(from, to);
-#endif
-}
-
-void CloseDescriptor(int descriptor)
-{
-#if defined(_WIN32)
-    _close(descriptor);
-#else
-    close(descriptor);
-#endif
-}
-
-// Sends what `stream` prints to the file at `path` while the object exists.
-class Redirect
-{
-public:
-    Redirect(std::FILE* stream, const fs::path& path) : stream_(stream)
-    {
-        std::fflush(stream_);
-        saved_ = Duplicate(Descriptor(stream_));
-        file_ = std::fopen(path.string().c_str(), "wb");
-        Replace(Descriptor(file_), Descriptor(stream_));
-    }
-
-    Redirect(const Redirect&) = delete;
-    Redirect& operator=(const Redirect&) = delete;
-
-    ~Redirect()
-    {
-        std::fflush(stream_);
-        Replace(saved_, Descriptor(stream_));
-        CloseDescriptor(saved_);
-        std::fclose(file_);
-    }
-
-private:
-    std::FILE* stream_;
-    std::FILE* file_ = nullptr;
-    int saved_ = -1;
-};
-
-std::string ReadText(const fs::path& path)
-{
-    std::ifstream in(path, std::ios::binary);
-    return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
-}
-
-// What a call returned and printed.
-struct Printed
-{
-    int result = 0;
-    std::string out;
-    std::string err;
-};
-
-// Runs `call` with stdout and stderr sent to files in `folder`.
-Printed Capture(const fs::path& folder, const std::function<int()>& call)
-{
-    Printed printed;
-    {
-        const Redirect out(stdout, folder / "stdout.txt");
-        const Redirect err(stderr, folder / "stderr.txt");
-        printed.result = call();
-    }
-
-    printed.out = ReadText(folder / "stdout.txt");
-    printed.err = ReadText(folder / "stderr.txt");
-
-    return printed;
-}
+using xsflib::testing::Capture;
+using xsflib::testing::Printed;
 
 // The least that the play tool's options require of a player.
 struct TestPlayer

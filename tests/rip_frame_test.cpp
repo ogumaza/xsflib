@@ -6,6 +6,7 @@
 // the library writer, and RunParallel (xsflib/cli/parallel.h).
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -26,17 +27,21 @@
 #include <vector>
 
 #include "xsflib/cli/parallel.h"
+#include "xsflib/cli/progress_ticker.h"
 #include "xsflib/cli/rip.h"
 #include "xsflib/files.h"
 #include "xsflib/rip/length.h"
 #include "xsflib/testing/check.h"
 #include "xsflib/testing/command_line.h"
+#include "xsflib/testing/lines_of.h"
 #include "xsflib/testing/temp_folder.h"
 
 namespace
 {
 
 namespace fs = std::filesystem;
+
+using xsflib::testing::LinesOf;
 
 struct TestOptions : xsflib::cli::RipOptions
 {
@@ -277,39 +282,6 @@ void TestWriteLibrary()
     XSFLIB_CHECK(file_written && !error.empty());
 }
 
-// Returns the lines that `run` writes to a temporary file.
-template <typename Run>
-std::vector<std::string> LinesOf(const Run& run)
-{
-    std::FILE* file = std::tmpfile();
-    if (!file)
-    {
-        return {"no temporary file"};
-    }
-
-    run(file);
-    std::rewind(file);
-
-    std::vector<std::string> lines;
-    std::string line;
-    for (int c; (c = std::fgetc(file)) != EOF;)
-    {
-        if (c == '\n')
-        {
-            lines.push_back(line);
-            line.clear();
-        }
-        else
-        {
-            line.push_back(static_cast<char>(c));
-        }
-    }
-
-    std::fclose(file);
-
-    return lines;
-}
-
 // The mini writer's settings: no sound tag, the files' sizes in their lines, the paths of the files, and tags that the
 // build adds. A job with a timing gets the length tags of its timing, counted from where the call sets, and a warning
 // when its first sample comes more than 0.1 s before its first sound over -72 dB. Its line ends with its length and
@@ -482,15 +454,17 @@ bool AnalyzeAllButSevens(Job& job)
 }
 
 // The progress lines of an analysis of `jobs` with AnalyzeAllButSevens on four threads, with a line after every `every`
-// jobs and after the last. The threads may print them out of order. Checks that the 36 of the 250 jobs that fail each
-// get a warning.
+// jobs and after the last, and no lines at the start or by time. The threads may print them out of order. Checks that
+// the 36 of the 250 jobs that fail each get a warning.
 std::set<std::string> ProgressLines(std::vector<Job>& jobs, std::size_t every)
 {
     std::set<std::string> counts;
     std::size_t warnings = 0;
     const auto run = [&jobs, every](std::FILE* file)
     {
-        xsflib::cli::AnalyzeLengths(jobs, 4, AnalyzeAllButSevens, {"", every, file});
+        xsflib::cli::AnalysisSettings settings{"", every, file};
+        settings.progress_interval = std::chrono::steady_clock::duration::zero();
+        xsflib::cli::AnalyzeLengths(jobs, 4, AnalyzeAllButSevens, settings);
     };
     for (const std::string& line : LinesOf(run))
     {
@@ -527,7 +501,9 @@ void TestAnalysisSettings()
     // A format can name its pass in the progress lines.
     const auto named = [&jobs](std::FILE* file)
     {
-        xsflib::cli::AnalyzeLengths(jobs, 4, AnalyzeAllButSevens, {"", 250, file, "found the waves of"});
+        xsflib::cli::AnalysisSettings settings{"", 250, file, "found the waves of"};
+        settings.progress_interval = std::chrono::steady_clock::duration::zero();
+        xsflib::cli::AnalyzeLengths(jobs, 4, AnalyzeAllButSevens, settings);
     };
 
     std::set<std::string> named_lines;
@@ -563,6 +539,106 @@ void TestAnalysisSettings()
                  "out of memory during length analysis; try fewer --jobs");
 }
 
+// The progress lines of an analysis of three jobs on one thread that each take 500 ms, with lines by time every
+// `interval` and by count only after the last job.
+std::vector<std::string> SlowProgressLines(std::chrono::steady_clock::duration interval)
+{
+    std::vector<Job> jobs = {
+        {0, "SEQ_0", true, std::nullopt}, {1, "SEQ_1", true, std::nullopt}, {2, "SEQ_2", true, std::nullopt}};
+    const auto slow = [](Job& job)
+    {
+        std::this_thread::sleep_for(std::chrono::milliseconds(500));
+        job.timing = Timing{1000, 10000};
+
+        return true;
+    };
+    const auto run = [&jobs, &slow, interval](std::FILE* file)
+    {
+        xsflib::cli::AnalysisSettings settings;
+        settings.stream = file;
+        settings.progress_interval = interval;
+        xsflib::cli::AnalyzeLengths(jobs, 1, slow, settings);
+    };
+
+    return LinesOf(run);
+}
+
+// A line with the count 0 comes as the jobs start. While jobs run, a line with the counts so far comes whenever no line
+// has come for the interval, also while no job ends. The counts never go down, and the line by count after the last job
+// comes last. An interval of zero turns the line at the start and the lines by time off.
+void TestProgressByTime()
+{
+    const std::vector<std::string> by_time = SlowProgressLines(std::chrono::milliseconds(100));
+    const std::vector<std::string> by_count = SlowProgressLines(std::chrono::steady_clock::duration::zero());
+
+    XSFLIB_REQUIRE(by_time.size() > 3);
+    XSFLIB_CHECK(by_time.front() == "  analyzed 0 of 3");
+    XSFLIB_CHECK(by_time.back() == "  analyzed 3 of 3");
+    XSFLIB_CHECK(std::ranges::is_sorted(by_time));
+    for (const std::string& line : by_time)
+    {
+        XSFLIB_CHECK(line == "  analyzed 0 of 3" || line == "  analyzed 1 of 3" || line == "  analyzed 2 of 3" ||
+                     line == "  analyzed 3 of 3");
+    }
+
+    XSFLIB_CHECK(by_count == std::vector<std::string>({"  analyzed 3 of 3"}));
+}
+
+// Settings that give the line at the start and the lines by count to `file`. The interval of an hour keeps out the
+// lines by time, however long the process pauses.
+xsflib::cli::AnalysisSettings LinesAtStartAndByCount(std::FILE* file)
+{
+    xsflib::cli::AnalysisSettings settings{"", 100, file};
+    settings.progress_interval = std::chrono::hours(1);
+
+    return settings;
+}
+
+// The line at the start comes before the first job ends. An analysis of no jobs prints no line.
+void TestProgressStart()
+{
+    std::vector<Job> jobs = {{0, "SEQ_0", true, std::nullopt}, {1, "SEQ_1", true, std::nullopt}};
+    std::vector<Job> none;
+    const auto analyze = [](Job& job)
+    {
+        job.timing = Timing{1000, 10000};
+
+        return true;
+    };
+
+    const std::vector<std::string> lines =
+        LinesOf([&](std::FILE* file) { xsflib::cli::AnalyzeLengths(jobs, 1, analyze, LinesAtStartAndByCount(file)); });
+    const std::vector<std::string> no_lines =
+        LinesOf([&](std::FILE* file) { xsflib::cli::AnalyzeLengths(none, 1, analyze, LinesAtStartAndByCount(file)); });
+
+    XSFLIB_CHECK(lines == std::vector<std::string>({"  analyzed 0 of 2", "  analyzed 2 of 2"}));
+    XSFLIB_CHECK(no_lines.empty());
+}
+
+// The lines of a Report come together, with no line by time among them, and the lines by time come again after them.
+void TestProgressTickerReport()
+{
+    const auto run = [](std::FILE* file)
+    {
+        xsflib::cli::ProgressTicker ticker(file, std::chrono::milliseconds(10), [] { return std::string("tick"); });
+        const auto report = [file]
+        {
+            std::fprintf(file, "first\n");
+            std::this_thread::sleep_for(std::chrono::milliseconds(500));
+            std::fprintf(file, "second\n");
+        };
+        ticker.Report(report);
+        std::this_thread::sleep_for(std::chrono::milliseconds(500));
+    };
+
+    const std::vector<std::string> lines = LinesOf(run);
+
+    const auto first = std::ranges::find(lines, "first");
+    XSFLIB_REQUIRE(first != lines.end() && first + 1 != lines.end());
+    XSFLIB_CHECK(*(first + 1) == "second");
+    XSFLIB_CHECK(std::ranges::find(first + 1, lines.end(), "tick") != lines.end());
+}
+
 // A job whose timing is at the limit gets a warning with the length that the timing gives. A loop and a silent
 // sequence get none.
 void TestLimitWarnings()
@@ -580,13 +656,14 @@ void TestLimitWarnings()
     };
     const auto run = [&jobs, &analyze](std::FILE* file)
     {
-        xsflib::cli::AnalyzeLengths(jobs, 1, analyze, {"", 100, file});
+        xsflib::cli::AnalyzeLengths(jobs, 1, analyze, LinesAtStartAndByCount(file));
     };
 
     const std::vector<std::string> lines = LinesOf(run);
 
-    XSFLIB_CHECK(lines == std::vector<std::string>(
-                              {"warning: no loop or end found for SEQ_0; length set to 10:00", "  analyzed 3 of 3"}));
+    XSFLIB_CHECK(lines == std::vector<std::string>({"  analyzed 0 of 3",
+                                                    "warning: no loop or end found for SEQ_0; length set to 10:00",
+                                                    "  analyzed 3 of 3"}));
 }
 
 // SkipSilent takes out the silent jobs, keeps the order of the others and reports each job that it takes out. A job
@@ -858,6 +935,9 @@ int main()
         TestMiniNumberedTitles();
         TestWriteLibrary();
         TestAnalysisSettings();
+        TestProgressByTime();
+        TestProgressStart();
+        TestProgressTickerReport();
         TestLimitWarnings();
         TestSkipSilent();
         TestAnalysisSeconds();
