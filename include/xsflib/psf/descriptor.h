@@ -28,24 +28,33 @@ namespace xsflib::psf
 // The flag "DSP required" (bit 0). The version 1 descriptors of some formats require it.
 inline constexpr uint32_t kDescriptorFlagDspRequired = 1;
 
+// The flag "drive audio streaming required" (bit 1): the set plays audio that the disc drive streams to the audio
+// output beside the program's sound. A player that can't play the drive's stream refuses a descriptor with this flag.
+// A format allows it as an optional flag (CheckDescriptorFlags).
+inline constexpr uint32_t kDescriptorFlagDriveStreamRequired = 2;
+
 // The output mode that version 1 plays: stereo (1).
 inline constexpr uint32_t kDescriptorOutputStereo = 1;
 
 // Why a player that supports version `supported` can't take a descriptor of `version`, or nothing.
 std::optional<std::string> CheckDescriptorVersion(std::string_view name, uint32_t version, uint32_t supported);
 
-// Why the flags of a version 1 descriptor aren't `required`, the flags that version 1 requires, or nothing. `required`
-// is 0 for no flags, or kDescriptorFlagDspRequired.
-std::optional<std::string> CheckDescriptorFlags(std::string_view name, uint32_t flags, uint32_t required);
+// Why the flags of a version 1 descriptor fail, or nothing. The flags pass when they contain `required`, the flags that
+// version 1 requires, and no other bit outside `optional`, the flags that the player allows. `required` is 0 for no
+// flags, or kDescriptorFlagDspRequired. With no optional flags, the flags must be `required` exactly.
+std::optional<std::string> CheckDescriptorFlags(std::string_view name, uint32_t flags, uint32_t required,
+                                                uint32_t optional = 0);
 
 // Why version 1 can't play the output mode of a descriptor, or nothing. Version 1 plays stereo only.
 std::optional<std::string> CheckDescriptorOutputMode(std::string_view name, uint32_t output_mode);
 
 // The checks of the version, the flags and the output mode of a version 1 descriptor, in that order. Returns the first
-// failure, or nothing. The checks of the flags and the output mode follow version 1. A player that supports a later
-// version calls CheckDescriptorVersion with that version, and checks the flags and the output mode itself.
+// failure, or nothing. The checks of the flags (CheckDescriptorFlags with `required_flags` and `optional_flags`) and
+// the output mode follow version 1. A player that supports a later version calls CheckDescriptorVersion with that
+// version, and checks the flags and the output mode itself.
 std::optional<std::string> CheckDescriptorHeader(std::string_view name, uint32_t version, uint32_t flags,
-                                                 uint32_t output_mode, uint32_t required_flags);
+                                                 uint32_t output_mode, uint32_t required_flags,
+                                                 uint32_t optional_flags = 0);
 
 // The fields that the archive descriptor of every format has. The descriptor starts with the magic of the format, then
 // the version, the flags, the output mode and the voice count, each a 32-bit little-endian word. It ends with the path

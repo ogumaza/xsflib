@@ -21,7 +21,6 @@
 #include <utility>
 #include <vector>
 
-#include "xsflib/ascii.h"
 #include "xsflib/files.h"
 #include "xsflib/rip/zip.h"
 #include "xsflib/sha1.h"
@@ -35,22 +34,6 @@ namespace fs = std::filesystem;
 
 // The identity of a chip: its size and SHA-1.
 using ChipKey = std::pair<uint64_t, std::string>;
-
-// Whether `name` ends in `extension`, with ASCII letters in any case.
-bool EndsInExtension(std::string_view name, std::string_view extension)
-{
-    if (name.size() < extension.size())
-    {
-        return false;
-    }
-
-    const std::string_view end = name.substr(name.size() - extension.size());
-    const auto same = [](char a, char b)
-    {
-        return AsciiLower(a) == AsciiLower(b);
-    };
-    return std::equal(end.begin(), end.end(), extension.begin(), extension.end(), same);
-}
 
 // The image of `game`, whose chips are all in `found`: each chip at its offset, with the bytes of each 16-bit word
 // swapped for a byte-swapped chip, and zeros between the chips.

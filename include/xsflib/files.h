@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 
-// Files and their paths: UTF-8 text for a path on every platform, and reading and writing whole files.
+// Files and their paths: UTF-8 text for a path on every platform, a test of a name's extension, and reading and writing
+// whole files.
 
 #pragma once
 
@@ -12,6 +13,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace xsflib
@@ -23,6 +25,9 @@ std::filesystem::path PathFromUtf8(const std::string& s);
 
 // A path as UTF-8 text.
 std::string Utf8(const std::filesystem::path& p);
+
+// Whether `name` ends in `extension`, such as ".zip", with ASCII letters in any case.
+bool EndsInExtension(std::string_view name, std::string_view extension);
 
 // Reads all of `in`, a stream just opened, into `data`. A stream of a known size is read at once. Others, such as
 // pipes, are read up to their end. Returns false if the size is over `max_size`.

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 
 // Checks the common files' helpers for files and numbers (xsflib/files.h and xsflib/text.h): UTF-8 paths, reading and
-// writing whole files, hex, whole numbers and decimals from text. It also checks the tests' reading of a whole file
-// (xsflib/testing/files.h).
+// writing whole files, extensions, hex, whole numbers and decimals from text. It also checks the tests' reading of a
+// whole file (xsflib/testing/files.h).
 // The test also checks how SplitList splits a list into its items.
 
 #include "xsflib/files.h"
@@ -36,6 +36,14 @@ void TestPaths()
 
     XSFLIB_CHECK(xsflib::Utf8(xsflib::PathFromUtf8(kName)) == kName);
     XSFLIB_CHECK(xsflib::Utf8(xsflib::PathFromUtf8(kName).filename()) == "set.minixyz");
+}
+
+// An extension matches at the end of a name, with ASCII letters in any case.
+void TestEndsInExtension()
+{
+    XSFLIB_CHECK(xsflib::EndsInExtension("Audio/menuIntro.ADP", ".adp") && xsflib::EndsInExtension("set.zip", ".ZIP"));
+    XSFLIB_CHECK(xsflib::EndsInExtension(".adp", ".adp") && xsflib::EndsInExtension("set", ""));
+    XSFLIB_CHECK(!xsflib::EndsInExtension("adp", ".adp") && !xsflib::EndsInExtension("menu.adp.txt", ".adp"));
 }
 
 void TestFiles()
@@ -231,6 +239,7 @@ int main()
     const auto tests = []
     {
         TestPaths();
+        TestEndsInExtension();
         TestFiles();
         TestHex();
         TestHexBytes();

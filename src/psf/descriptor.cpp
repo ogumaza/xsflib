@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <iterator>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -19,6 +20,50 @@
 
 namespace xsflib::psf
 {
+namespace
+{
+
+// A flag and its name in the messages.
+struct FlagName
+{
+    uint32_t flag;
+    const char* name;
+};
+
+// The flags that the messages name.
+constexpr FlagName kFlagNames[] = {{kDescriptorFlagDspRequired, "DSP required"},
+                                   {kDescriptorFlagDriveStreamRequired, "drive audio streaming required"}};
+
+// The bits of `flags` as text, such as "bit 0 (DSP required) and bit 3", lowest first.
+std::string FlagBitsText(uint32_t flags)
+{
+    std::string text;
+    for (uint32_t bit = 0; bit < 32; bit++)
+    {
+        const uint32_t flag = uint32_t{1} << bit;
+        if ((flags & flag) == 0)
+        {
+            continue;
+        }
+
+        flags &= ~flag;
+        text += "bit " + std::to_string(bit);
+        const auto named = std::ranges::find(kFlagNames, flag, &FlagName::flag);
+        if (named != std::end(kFlagNames))
+        {
+            text += std::string(" (") + named->name + ")";
+        }
+
+        if (flags != 0)
+        {
+            text += std::has_single_bit(flags) ? " and " : ", ";
+        }
+    }
+
+    return text;
+}
+
+} // namespace
 
 std::optional<std::string> CheckDescriptorVersion(std::string_view name, uint32_t version, uint32_t supported)
 {
@@ -31,16 +76,29 @@ std::optional<std::string> CheckDescriptorVersion(std::string_view name, uint32_
     return std::nullopt;
 }
 
-std::optional<std::string> CheckDescriptorFlags(std::string_view name, uint32_t flags, uint32_t required)
+std::optional<std::string> CheckDescriptorFlags(std::string_view name, uint32_t flags, uint32_t required,
+                                                uint32_t optional)
 {
-    if (flags != required)
+    if ((flags & required) == required && (flags & ~(required | optional)) == 0)
     {
-        const std::string expected =
-            required == 0 ? "; version 1 has none" : "; version 1 requires only bit 0 (DSP required) to be set";
-        return "the " + std::string(name) + " descriptor's flags are " + Hex(flags) + expected;
+        return std::nullopt;
     }
 
-    return std::nullopt;
+    const std::string start = "the " + std::string(name) + " descriptor's flags are " + Hex(flags);
+    const uint32_t allowed = optional & ~required;
+    if (allowed == 0)
+    {
+        return start +
+               (required == 0 ? "; version 1 has none" : "; version 1 requires only bit 0 (DSP required) to be set");
+    }
+
+    if (required == 0)
+    {
+        return start + "; version 1 allows only " + FlagBitsText(allowed);
+    }
+
+    return start + "; version 1 requires " + FlagBitsText(required) + " and allows only " + FlagBitsText(allowed) +
+           " besides";
 }
 
 std::optional<std::string> CheckDescriptorOutputMode(std::string_view name, uint32_t output_mode)
@@ -55,14 +113,14 @@ std::optional<std::string> CheckDescriptorOutputMode(std::string_view name, uint
 }
 
 std::optional<std::string> CheckDescriptorHeader(std::string_view name, uint32_t version, uint32_t flags,
-                                                 uint32_t output_mode, uint32_t required_flags)
+                                                 uint32_t output_mode, uint32_t required_flags, uint32_t optional_flags)
 {
     if (auto err = CheckDescriptorVersion(name, version, 1))
     {
         return err;
     }
 
-    if (auto err = CheckDescriptorFlags(name, flags, required_flags))
+    if (auto err = CheckDescriptorFlags(name, flags, required_flags, optional_flags))
     {
         return err;
     }

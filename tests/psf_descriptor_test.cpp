@@ -23,6 +23,7 @@ using xsflib::psf::CheckDescriptorFlags;
 using xsflib::psf::CheckDescriptorHeader;
 using xsflib::psf::CheckDescriptorOutputMode;
 using xsflib::psf::CheckDescriptorVersion;
+using xsflib::psf::kDescriptorFlagDriveStreamRequired;
 using xsflib::psf::kDescriptorFlagDspRequired;
 using xsflib::psf::SoundTrackVolumes;
 
@@ -213,6 +214,31 @@ int main()
                "the archive descriptor's flags are 0x0; version 1 requires only bit 0 (DSP required) to be set",
                "DSP required missing");
 
+        // Optional flags may be set or clear. Every other bit still fails, and so does a required flag that is clear.
+        constexpr uint32_t kBoth = kDescriptorFlagDspRequired | kDescriptorFlagDriveStreamRequired;
+        Expect(CheckDescriptorFlags("process", 1, 1, kDescriptorFlagDriveStreamRequired), std::nullopt,
+               "an optional flag clear");
+        Expect(CheckDescriptorFlags("process", kBoth, 1, kDescriptorFlagDriveStreamRequired), std::nullopt,
+               "an optional flag set");
+        Expect(CheckDescriptorFlags("process", 2, 0, kDescriptorFlagDriveStreamRequired), std::nullopt,
+               "an optional flag set, none required");
+        Expect(CheckDescriptorFlags("process", 0, 0, kDescriptorFlagDriveStreamRequired), std::nullopt,
+               "an optional flag clear, none required");
+        Expect(
+            CheckDescriptorFlags("process", kDescriptorFlagDriveStreamRequired, 1, kDescriptorFlagDriveStreamRequired),
+            "the process descriptor's flags are 0x2; version 1 requires bit 0 (DSP required) and allows only bit 1 "
+            "(drive audio streaming required) besides",
+            "a required flag missing beside an optional one");
+        Expect(CheckDescriptorFlags("process", 7, 1, kDescriptorFlagDriveStreamRequired),
+               "the process descriptor's flags are 0x7; version 1 requires bit 0 (DSP required) and allows only bit 1 "
+               "(drive audio streaming required) besides",
+               "a bit outside the optional flags");
+        Expect(CheckDescriptorFlags("archive", 0x10, 0, 0x2C),
+               "the archive descriptor's flags are 0x10; version 1 allows only bit 2, bit 3 and bit 5", "unnamed bits");
+        Expect(CheckDescriptorFlags("archive", 3, 1, 1),
+               "the archive descriptor's flags are 0x3; version 1 requires only bit 0 (DSP required) to be set",
+               "an optional flag that is also required");
+
         Expect(CheckDescriptorOutputMode("archive", 1), std::nullopt, "stereo");
         Expect(CheckDescriptorOutputMode("archive", 2),
                "the archive descriptor's output mode is 2; version 1 supports only stereo (1)", "another output mode");
@@ -225,6 +251,12 @@ int main()
                "the archive descriptor's flags are 0x7; version 1 has none", "the flags next");
         Expect(CheckDescriptorHeader("process", 1, 1, 5, kDescriptorFlagDspRequired),
                "the process descriptor's output mode is 5; version 1 supports only stereo (1)", "the output mode last");
+        Expect(CheckDescriptorHeader("process", 1, kBoth, 1, kDescriptorFlagDspRequired,
+                                     kDescriptorFlagDriveStreamRequired),
+               std::nullopt, "an optional flag in the header");
+        Expect(CheckDescriptorHeader("process", 1, kBoth, 1, kDescriptorFlagDspRequired),
+               "the process descriptor's flags are 0x3; version 1 requires only bit 0 (DSP required) to be set",
+               "the header without optional flags");
 
         TestArchiveFields();
         TestTrackVolumes();

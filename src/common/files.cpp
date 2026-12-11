@@ -2,9 +2,12 @@
 
 #include "xsflib/files.h"
 
+#include <algorithm>
 #include <fstream>
 #include <ios>
 #include <iterator>
+
+#include "xsflib/ascii.h"
 
 namespace xsflib
 {
@@ -20,6 +23,22 @@ std::string Utf8(const fs::path& p)
 {
     const std::u8string u = p.u8string();
     return std::string(u.begin(), u.end());
+}
+
+bool EndsInExtension(std::string_view name, std::string_view extension)
+{
+    if (name.size() < extension.size())
+    {
+        return false;
+    }
+
+    const std::string_view end = name.substr(name.size() - extension.size());
+    const auto same = [](char a, char b)
+    {
+        return AsciiLower(a) == AsciiLower(b);
+    };
+
+    return std::equal(end.begin(), end.end(), extension.begin(), extension.end(), same);
 }
 
 bool ReadStream(std::istream& in, std::vector<uint8_t>& data, std::size_t max_size)
