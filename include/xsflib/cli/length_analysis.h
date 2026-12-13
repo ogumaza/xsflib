@@ -19,6 +19,7 @@
 
 #include "xsflib/cli/parallel.h"
 #include "xsflib/cli/progress_ticker.h"
+#include "xsflib/cli/streams.h"
 #include "xsflib/elapsed.h"
 
 namespace xsflib::cli
@@ -56,8 +57,8 @@ struct AnalysisSettings
     // A progress line, such as "  analyzed 100 of 250", after every this many jobs and after the last.
     std::size_t progress_every = 100;
 
-    // The stream for the warnings and the progress lines.
-    std::FILE* stream = stderr;
+    // The stream for the progress lines, or null for the progress stream of the tool (Progress).
+    std::FILE* stream = nullptr;
 
     // The words of a progress line before its counts: "  <progress> 100 of 250".
     std::string progress = "analyzed";
@@ -77,6 +78,9 @@ struct AnalysisSettings
     // when no line has come for this long, a line with the counts so far comes, such as "  analyzed 37 of 250". A long
     // job then doesn't leave the tool silent. Zero turns both off: only the lines by count come.
     std::chrono::steady_clock::duration progress_interval = kProgressInterval;
+
+    // The stream for the warnings.
+    std::FILE* warnings = stderr;
 };
 
 // Length analysis of each job, spread over `threads` threads. `analyze(job)` analyzes one job, sets its `timing` and
@@ -100,6 +104,7 @@ void AnalyzeLengths(std::vector<Job>& jobs, unsigned threads, const Analyze& ana
         settings.seconds->assign(jobs.size(), std::numeric_limits<double>::infinity());
     }
 
+    std::FILE* const progress = settings.stream != nullptr ? settings.stream : Progress();
     std::atomic<std::size_t> done{0};
     const auto progress_line = [&settings, &jobs](std::size_t n)
     {
@@ -109,7 +114,7 @@ void AnalyzeLengths(std::vector<Job>& jobs, unsigned threads, const Analyze& ana
     {
         return progress_line(done);
     };
-    ProgressTicker ticker(settings.stream, settings.progress_interval, line_by_time);
+    ProgressTicker ticker(progress, settings.progress_interval, line_by_time);
 
     const auto analyze_job = [&](std::size_t k)
     {
@@ -123,7 +128,7 @@ void AnalyzeLengths(std::vector<Job>& jobs, unsigned threads, const Analyze& ana
 
         if (analyzed && !jobs[i].timing)
         {
-            std::fprintf(settings.stream, "warning: length analysis failed for %s; no length tag written\n",
+            std::fprintf(settings.warnings, "warning: length analysis failed for %s; no length tag written\n",
                          jobs[i].label.c_str());
         }
 
@@ -132,7 +137,7 @@ void AnalyzeLengths(std::vector<Job>& jobs, unsigned threads, const Analyze& ana
             if (analyzed && jobs[i].timing && jobs[i].timing->at_limit)
             {
                 const long long seconds = jobs[i].timing->length_ms / 1000;
-                std::fprintf(settings.stream, "warning: no loop or end found for %s; length set to %lld:%02lld\n",
+                std::fprintf(settings.warnings, "warning: no loop or end found for %s; length set to %lld:%02lld\n",
                              jobs[i].label.c_str(), seconds / 60, seconds % 60);
             }
         }
@@ -161,11 +166,16 @@ void AnalyzeLengths(std::vector<Job>& jobs, unsigned threads, const Analyze& ana
 }
 
 // Takes the jobs whose analysis found that they never sound (rip::Timing::silent) out of `jobs`, in place. Prints
-// "skipped <label>: it makes no sound" to `stream` for each. Returns the number taken out. A job has a `label` and an
-// optional `timing`, as for AnalyzeLengths.
+// "skipped <label>: it makes no sound" to `stream` for each, or to the progress stream (Progress) when `stream` is
+// null. Returns the number taken out. A job has a `label` and an optional `timing`, as for AnalyzeLengths.
 template <typename Job>
-std::size_t SkipSilent(std::vector<Job>& jobs, std::FILE* stream = stderr)
+std::size_t SkipSilent(std::vector<Job>& jobs, std::FILE* stream = nullptr)
 {
+    if (stream == nullptr)
+    {
+        stream = Progress();
+    }
+
     const auto silent = [stream](const Job& job)
     {
         if (!job.timing || !job.timing->silent)

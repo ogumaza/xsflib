@@ -29,11 +29,12 @@ exponents use `std::pow` and may differ by a step.
 A rip's length tags come from the timing of its sequence (`rip/length_tags.h`). A loop gets `length` at the end of its
 second pass and `fade=7`, with `loop_start` and `loop_length` for one pass of its loop. A piece that ends gets `length`
 at its last sound and `fade=1`. A piece that holds a note without end fades like a loop but gets no loop tags, and
-neither does a loop whose tracks loop at different lengths. `length` and the loop tags are written as "m:ss.mmm" and
-`fade` as whole seconds. The times count from the first sample that isn't 0, where players start once they skip the
-silence before a track. A rip tool whose emulation makes sound before its analysis starts counts from the start of the
-track instead. A player still counts from the first sample of its emulation that isn't 0, so it plays the times of such
-a rip later by the time from the start of the track to that sample.
+neither does a loop whose tracks loop at different lengths. A loop whose tracks repeat at one length, up to 50 ms apart,
+keeps its loop tags when the model of the sound code reports the passes of those tracks. `length` and the loop tags are
+written as "m:ss.mmm" and `fade` as whole seconds. The times count from the first sample that isn't 0, where players
+start once they skip the silence before a track. A rip tool whose emulation makes sound before its analysis starts
+counts from the start of the track instead. A player still counts from the first sample of its emulation that isn't 0,
+so it plays the times of such a rip later by the time from the start of the track to that sample.
 
 `length` is `loop_start` plus two times `loop_length`, or less when the loop starts before the first sound: `loop_start`
 is then 0:00.000, and the pass keeps its length. The same holds for a loop with no intro whose first pass is up to 50 ms
@@ -71,6 +72,7 @@ tests of a format's sets (`testing/sets.h`) and a new temporary folder for each 
 The channel log records a sound's output and its channels. Two logs of one sound can be compared line by line.
 `xsflib::testing` also checks the seeks in a whole track (`testing/seeks.h`), builds ZIP archives in memory
 (`testing/zip_archive.h`) and makes the arguments of a program's main from strings (`testing/command_line.h`).
+It captures what a call prints to stdout and stderr, for a check of messages word for word (`testing/capture.h`).
 It reads FLAC recordings with libFLAC (`testing/flac.h`, which requires `xsflib::flac`). It also counts the cases in
 which a model of the game code and the game code differ (`testing/oracle_tally.h`). It reads a test's file whole
 (`testing/files.h`), checks a timing of the length analysis (`testing/timing.h`) and compares two floating-point values
@@ -79,11 +81,25 @@ within an absolute tolerance (`testing/near.h`). It gives the kind of the `KindE
 writes them with `testing/write_mode.h`. A check of a model against a game's code compares a record in the game's
 memory with the model's copy through `testing/records.h`.
 
+`docs/command-line.md` is the standard of the command-line tools built on xsflib: the exit codes, which stream each
+message goes to, `--quiet`, the fixed messages, the layout of the help, the tag that names the ripper and the About
+text. The frames of the play tool and the rip tool follow it. `cli/help.h` builds a help in its layout, and
+`cli/streams.h` gives the stream of the output that was asked for and the stream of the progress lines.
+
 `cmake/XsflibApps.cmake` builds common parts of a program: the Windows version resource, the UTF-8 code page and the
 large address space of a 32-bit program, the macOS droplet apps, the foobar2000 component and the XMPlay plugin. A
+project includes `cmake/XsflibDeploymentTarget.cmake` from its submodule before its first `project()`. Its Mac builds
+then run on macOS 11.0 and later. A value of `CMAKE_OSX_DEPLOYMENT_TARGET` on the command line, or of
+`MACOSX_DEPLOYMENT_TARGET` in the environment at the first configure of a build folder, takes the place of 11.0. The
 project includes `cmake/XsflibProject.cmake` from its submodule before it adds the libraries. `xsflib_project` sets the
-C++ standard, a release build by default, the static C runtime and the compiler options that keep the output the same on
-both platforms. With clang-cl and a single-configuration generator (Ninja, NMake), a release build requires
+C++ standard, a release build by default, the static C runtime and the compiler options that keep the output the same
+on both platforms. It stops a Mac build that has no deployment target. Its Release and MinSizeRel builds drop the
+functions that nothing uses, and on macOS and Linux the unused data too. With Apple's Clang and with clang-cl, they're
+also optimised at link time (ThinLTO). clang-cl gets ThinLTO only with LLVM's linker and archiver, lld-link and
+llvm-lib. Visual Studio's ClangCL toolset uses them, and under another generator CMake has to find them. The clang-cl
+Release builds of `xsflib_project` are reproducible: two Release builds of the same sources give the same programs and
+DLLs. Its Debug builds on macOS check the preconditions of the C++ standard library, such as an index in range, as Debug
+builds on Windows do. With clang-cl and a single-configuration generator (Ninja, NMake), a release build requires
 `-DCMAKE_BUILD_TYPE=Release`. CMake sets `CMAKE_BUILD_TYPE` to Debug there before xsflib can set Release.
 `xsflib_add_libraries` adds the libraries from the project's submodules. `xsflib_project` adds them too when given
 `LIBRARIES`. `ENABLE` lists variables, such as the libraries' options, that it sets to ON before it adds them.
@@ -118,7 +134,10 @@ ctest --test-dir build -C Release
 ```
 
 `xsflib::psf` and `xsflib::rom_set` require zlib, and FLAC output requires libFLAC. An installed copy of each library
-is used if CMake finds one. Otherwise CMake downloads and builds it.
+is used if CMake finds one. Otherwise CMake downloads and builds it. On macOS, CMake downloads Zstandard, liblzma and
+libFLAC and links them into the programs, unless the project that adds xsflib provides them. Copies installed with a
+package manager, such as Homebrew's, are built for the macOS release that the package manager targets. A program linked
+with them starts only where the same copies are installed.
 
 Output is meant to be the same on both platforms. xsflib turns off the contraction of floating-point operations into
 fused multiply-adds. A project that includes xsflib's headers should build its sources the same way.

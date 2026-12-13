@@ -20,11 +20,12 @@ set_source_files_properties(${sources} PROPERTIES GENERATED TRUE)
 foreach (converter xyz2midi abc2midi def2midi ghi2midi)
     add_executable(${converter} ${PROJECT_SOURCE_DIR}/converter.cpp)
 endforeach()
+add_executable(abc2midi_units ${PROJECT_SOURCE_DIR}/converter.cpp)
 
 # The default form, and the form with a game that the test program writes.
 xsflib_add_converter_tests(xyz2midi EXTENSION .xyz VERSION 1.2.3)
 xsflib_add_converter_tests(abc2midi EXTENSION .abc VERSION 1.2.3 GENERATED_FILES abc
-                           GENERATED_ARCHIVE archive/test.abc)
+                           GENERATED_ARCHIVE archive/test.abc UNITS abc2midi_units)
 
 # The form with its sources, its range argument and the description of its archive variable.
 xsflib_add_converter_tests(def2midi EXTENSION .def VERSION 1.2.3
@@ -66,7 +67,7 @@ foreach (test IN LISTS tests)
 endforeach()
 
 # The paths of the programs.
-set(programs "$<TARGET_FILE:ghi2midi>")
+set(programs "$<TARGET_FILE:ghi2midi>" "$<TARGET_FILE:abc2midi_units>")
 foreach (converter xyz2midi abc2midi def2midi)
     list(APPEND programs "$<TARGET_FILE:${converter}>" "$<TARGET_FILE:${converter}_test>")
 endforeach()

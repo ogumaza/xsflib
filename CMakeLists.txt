@@ -1,7 +1,9 @@
 # SPDX-License-Identifier: MIT
 
 cmake_minimum_required(VERSION 3.20)
-project(xsflib VERSION 1.16.0 LANGUAGES C CXX)
+# The oldest macOS that a Mac build runs on, when xsflib is the top-level project.
+include(cmake/XsflibDeploymentTarget.cmake)
+project(xsflib VERSION 2.0.0 LANGUAGES C CXX)
 
 # CMake 3.20 has no PROJECT_IS_TOP_LEVEL. xsflib is the top-level project when the build starts in its folder.
 if (CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
@@ -23,8 +25,18 @@ if (XSFLIB_TOP_LEVEL AND NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
 endif()
 
 list(APPEND CMAKE_MODULE_PATH ${PROJECT_SOURCE_DIR}/cmake)
-include(XsflibDependencies)
 include(XsflibTargets)
+# As the top-level project, xsflib drops the code that nothing uses from its release builds, as a project that starts
+# with xsflib_project does. Its tests and programs are optimised at link time too. An installed library stays machine
+# code: bitcode can be read only by a linker of the same LLVM release or a later one. The calls come before
+# XsflibDependencies. The libraries that it downloads then get the options too.
+if (XSFLIB_TOP_LEVEL)
+    xsflib_release_dead_strip()
+    if (NOT XSFLIB_INSTALL)
+        xsflib_release_lto()
+    endif()
+endif()
+include(XsflibDependencies)
 include(XsflibApps)
 
 # The checks that the tests of xsflib and of the projects that use it share. They're seqlib::testing's checks under
@@ -41,6 +53,19 @@ set_property(GLOBAL APPEND PROPERTY XSFLIB_INSTALLED_TARGETS xsflib_testing)
 if (XSFLIB_TESTS)
     enable_testing()
 
+    # The libraries that XsflibDependencies adds get the options of xsflib_release_dead_strip, because the call comes
+    # first. seqlib's folder is one of them. The test fails when the link options of that folder differ from the
+    # project's.
+    if (XSFLIB_TOP_LEVEL AND EXISTS ${PROJECT_SOURCE_DIR}/externals/seqlib/CMakeLists.txt)
+        get_directory_property(xsflib_link_options LINK_OPTIONS)
+        get_directory_property(xsflib_seqlib_link_options DIRECTORY externals/seqlib LINK_OPTIONS)
+        string(MD5 xsflib_link_options "${xsflib_link_options}")
+        string(MD5 xsflib_seqlib_link_options "${xsflib_seqlib_link_options}")
+        add_test(NAME xsflib_dependency_options
+                 COMMAND ${CMAKE_COMMAND} -E
+                         $<IF:$<STREQUAL:${xsflib_link_options},${xsflib_seqlib_link_options}>,true,false>)
+    endif()
+
     # The CMake helpers: the warnings for each compiler, in script mode, and a project that starts with xsflib_project
     # and its libraries, built with this build's compiler. On macOS, that project's bundle is signed ad hoc.
     add_test(NAME xsflib_cmake_warnings
@@ -54,11 +79,43 @@ if (XSFLIB_TESTS)
     add_test(NAME xsflib_cmake_project
              COMMAND ${CMAKE_COMMAND} ${project_test_arguments} -P ${PROJECT_SOURCE_DIR}/tests/cmake/project_test.cmake)
 
+    # xsflib_project stops a macOS build without a deployment target, on any system.
+    add_test(NAME xsflib_cmake_deployment_target
+             COMMAND ${CMAKE_COMMAND} -P ${PROJECT_SOURCE_DIR}/tests/cmake/deployment_target_test.cmake)
+    set_tests_properties(xsflib_cmake_deployment_target PROPERTIES
+                         PASS_REGULAR_EXPRESSION "xyz has no macOS deployment target")
+
     # The tests that the converters' test functions register, from a project that is configured and not built.
     list(TRANSFORM project_test_arguments REPLACE "^-DBINARY=.*" "-DBINARY=${PROJECT_BINARY_DIR}/cmake-converters-test")
     add_test(NAME xsflib_cmake_converters
              COMMAND ${CMAKE_COMMAND} ${project_test_arguments} -P
                      ${PROJECT_SOURCE_DIR}/tests/cmake/converter_tests_test.cmake)
+
+    # The check of a bad command line that the range tests of xsflib_add_converter_tests run: exit code 2 and the
+    # message pass, and another exit code or another message fails.
+    add_executable(xsflib_exit_with tests/exit_with.cpp)
+    set(bad_command_line_check ${PROJECT_SOURCE_DIR}/cmake/check_bad_command_line.cmake)
+    add_test(NAME xsflib_bad_command_line
+             COMMAND ${CMAKE_COMMAND} -DPROGRAM=$<TARGET_FILE:xsflib_exit_with>
+                     "-DARGUMENTS=2;error: --var 32=1 is out of range"
+                     "-DPATTERN=--var 32=1 is out of range" -P ${bad_command_line_check})
+    add_test(NAME xsflib_bad_command_line_exit_code
+             COMMAND ${CMAKE_COMMAND} -DPROGRAM=$<TARGET_FILE:xsflib_exit_with>
+                     "-DARGUMENTS=1;error: --var 32=1 is out of range"
+                     "-DPATTERN=--var 32=1 is out of range" -P ${bad_command_line_check})
+    add_test(NAME xsflib_bad_command_line_message
+             COMMAND ${CMAKE_COMMAND} -DPROGRAM=$<TARGET_FILE:xsflib_exit_with>
+                     "-DARGUMENTS=2;error: unknown option --var"
+                     "-DPATTERN=--var 32=1 is out of range" -P ${bad_command_line_check})
+    set_tests_properties(xsflib_bad_command_line_exit_code xsflib_bad_command_line_message PROPERTIES WILL_FAIL TRUE)
+
+    # The report of the droplet of a rip or play tool, from the lines that the tool prints. osascript runs it without a
+    # window.
+    if (APPLE)
+        add_test(NAME xsflib_droplet_report
+                 COMMAND ${CMAKE_COMMAND} -DBINARY=${PROJECT_BINARY_DIR}/droplet-report-test -P
+                         ${PROJECT_SOURCE_DIR}/tests/cmake/droplet_report_test.cmake)
+    endif()
 endif()
 
 # Adds a test (xsflib_add_test) that passes paths to xsflib as UTF-8 strings. On Windows, the test gets the UTF-8
@@ -118,6 +175,9 @@ if (WIN32)
     target_link_libraries(xsflib_console PRIVATE shell32) # CommandLineToArgvW
 endif()
 xsflib_add_test(console xsflib::console)
+
+# The layout of a command-line tool's help (header-only).
+xsflib_add_test(cli_help)
 
 # The command-line tools: WAV and FLAC output, and the frames of a format's play tool and rip tool. The console comes
 # from xsflib::console.

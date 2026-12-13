@@ -2,23 +2,30 @@
 
 // The main function around the run of a command-line tool, the check of the inputs of the play and rip tools, and the
 // loop over them (see play.h and rip.h). A tool that uses RunTool links xsflib::console. The play and rip tools also
-// share the reading of their command lines (ParseArguments) and the steps of their runs (RunInputs).
+// share the reading of their command lines (ParseArguments) and the steps of their runs (RunInputs), and so can any
+// other frame. The output that was asked for goes to Output(), and the progress lines to Progress() (streams.h).
 
 #pragma once
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <exception>
 #include <filesystem>
+#include <regex>
 #include <set>
+#include <stdexcept>
 #include <string>
 #include <system_error>
 #include <vector>
 
+#include "xsflib/ascii.h"
+#include "xsflib/cli/streams.h"
 #include "xsflib/console.h"
 #include "xsflib/rip/tool.h"
+#include "xsflib/text.h"
 
 namespace xsflib::cli
 {
@@ -70,9 +77,6 @@ int RunTool(const Run& run, const ToolConsole& setup = {})
     return result;
 }
 
-namespace detail
-{
-
 // Checks that every input exists, before anything is written. Dropped files always exist. The check catches typos, and
 // output paths passed as positional arguments instead of with -o. `output` is what -o names: "file" or "folder".
 // Returns false after printing the error.
@@ -93,10 +97,10 @@ inline bool InputsExist(const std::vector<std::string>& inputs, const char* outp
 }
 
 // Runs `run(input)` on each input in turn, and returns the highest exit code. A failed input doesn't stop the rest.
-// With more than one input, a line with the name of the input and a colon comes before its messages. The macOS droplet
-// reports each input from the messages after its line. An input with the canonical path of an earlier input is skipped.
-// Where the canonical path can't be found, the absolute path without a trailing separator takes its place. An exception
-// from `run` is reported as an error of the input.
+// With more than one input, a line with the name of the input and a colon comes before its messages, on Progress().
+// The macOS droplet reports each input from the messages after its line. An input with the canonical path of an
+// earlier input is skipped. Where the canonical path can't be found, the absolute path without a trailing separator
+// takes its place. An exception from `run` is reported as an error of the input.
 template <typename Run>
 int RunEachInput(const std::vector<std::string>& inputs, const Run& run)
 {
@@ -111,14 +115,14 @@ int RunEachInput(const std::vector<std::string>& inputs, const Run& run)
 
         if (inputs.size() > 1)
         {
-            std::fprintf(stderr, "%s%s:\n", i ? "\n" : "", path.filename().string().c_str());
+            std::fprintf(Progress(), "%s%s:\n", i ? "\n" : "", path.filename().string().c_str());
         }
 
         std::error_code ec;
         const fs::path canonical = fs::weakly_canonical(in, ec);
         if (!done.insert(ec ? path : canonical).second)
         {
-            std::fprintf(stderr, "skipped duplicate input\n");
+            std::fprintf(Progress(), "skipped duplicate input\n");
             continue;
         }
 
@@ -191,12 +195,33 @@ inline int ParseJobs(const std::string& text, unsigned& jobs)
     return 0;
 }
 
-// Reads the command line of a play or rip tool. -h and --help print the help to stdout with `usage(stdout)`. --version
-// prints the name and the version of the tool. `option(a, value)` takes the options of the tool. It returns -1 if `a`
-// isn't one of them, 0 when it took `a`, or the exit code after it prints an error. An option whose value is missing
-// gets the error "error: <option> <tool.requires_a_value>". Any other argument that starts with '-' is an unknown
-// option, and the rest are the inputs. Without inputs, the help goes to stderr. Returns 0 to go on, -1 when there's
-// nothing more to do (after --help or --version), or the exit code.
+// Reads `value`, the value N=V of `option`: an index N from 0 to `max_index` and a number V from `min` to `max`, each
+// in decimal or in hex (0x...). Throws std::runtime_error for another form ("--var requires N=V, not x") or a number
+// out of range ("--var 32=1 is out of range"). A frame prints the text after "error: " and exits with 2.
+inline Assignment ParseAssignmentOption(const std::string& option, const std::string& value, int64_t max_index,
+                                        int64_t min, int64_t max)
+{
+    const std::optional<Assignment> assignment = ParseAssignment(value);
+    if (!assignment)
+    {
+        throw std::runtime_error(option + " requires N=V, not " + value);
+    }
+
+    if (assignment->index < 0 || assignment->index > max_index || assignment->value < min || assignment->value > max)
+    {
+        throw std::runtime_error(option + " " + value + " is out of range");
+    }
+
+    return *assignment;
+}
+
+// Reads the command line of a tool. -h and --help print the help to Output() with `usage(Output())`. --version prints
+// the name and the version of the tool (`tool.name` and `tool.version`) to Output(). `option(a, value)` takes the
+// options of the tool. It returns -1 if `a` isn't one of them, 0 when it took `a`, or the exit code after it prints an
+// error. An option whose value is missing gets the error "error: <option> requires a value". Any other argument that
+// starts with '-' is an unknown option, and the rest are the inputs. Without inputs, the help goes to stderr. Each
+// error gives exit code 2. Returns 0 to go on, -1 when there's nothing more to do (after --help or --version), or the
+// exit code.
 template <typename Tool, typename Usage, typename Option>
 int ParseArguments(const Tool& tool, int argc, char** argv, const Usage& usage, const Option& option,
                    std::vector<std::string>& inputs)
@@ -206,13 +231,13 @@ int ParseArguments(const Tool& tool, int argc, char** argv, const Usage& usage, 
         const std::string a = argv[i];
         if (a == "-h" || a == "--help")
         {
-            usage(stdout);
+            usage(Output());
             return -1;
         }
 
         if (a == "--version")
         {
-            std::printf("%s %s\n", tool.name.c_str(), tool.version.c_str());
+            std::fprintf(Output(), "%s %s\n", tool.name.c_str(), tool.version.c_str());
             return -1;
         }
 
@@ -236,7 +261,7 @@ int ParseArguments(const Tool& tool, int argc, char** argv, const Usage& usage, 
 
         if (value.Missing())
         {
-            std::fprintf(stderr, "error: %s %s\n", a.c_str(), tool.requires_a_value.c_str());
+            std::fprintf(stderr, "error: %s requires a value\n", a.c_str());
             return 2;
         }
     }
@@ -275,5 +300,45 @@ int RunInputs(const Parse& parse, const char* output, const Before& before, cons
     return RunEachInput(inputs, run);
 }
 
-} // namespace detail
+// The pattern `text` of the option `option`, such as --only, as an ECMAScript regular expression. Throws
+// std::runtime_error when `text` isn't one: "<option>: not a valid regular expression (<what>)", where <what> is the
+// reason from the C++ library with its first letter in lower case and without a final period, such as "--only: not a
+// valid regular expression (the expression contained mismatched ( and ))".
+inline std::regex CompilePattern(const std::string& option, const std::string& text)
+{
+    try
+    {
+        return std::regex(text);
+    }
+    catch (const std::regex_error& e)
+    {
+        std::string what = e.what();
+        if (!what.empty() && what.back() == '.')
+        {
+            what.pop_back();
+        }
+
+        if (!what.empty())
+        {
+            what[0] = AsciiLower(what[0]);
+        }
+
+        throw std::runtime_error(option + ": not a valid regular expression (" + what + ")");
+    }
+}
+
+// Refuses -o with more than one input: prints "error: -o requires a single <input_word>" and returns 2. `input_word`
+// is the word of the usage line, such as "file". Returns 0 for one input or none.
+inline int RequireSingleInput(std::size_t inputs, const std::string& input_word)
+{
+    if (inputs <= 1)
+    {
+        return 0;
+    }
+
+    std::fprintf(stderr, "error: -o requires a single %s\n", input_word.c_str());
+
+    return 2;
+}
+
 } // namespace xsflib::cli

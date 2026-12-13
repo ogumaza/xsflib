@@ -4,17 +4,19 @@
 //
 // usage: <tool> [options] <file> [<file> ...]
 //
-// PrintUsage gives the options: the output file of a single input (-o), the times in place of the tags (--length,
-// --fade and --default), the curve of the fade (--fade-exponent), the settings of a player (xsflib/player/settings.h)
-// with --raw, --info, --version and --help. Without -o, the tool renders each file to a WAV file beside it, with .wav
-// in place of the extension of the file. The tool plays a file with the defaults of the settings: --raw renders the
-// file as it is, with no skip and no added silence.
+// PlayHelp gives the help, in the layout of docs/command-line.md (HelpText), with the options: the output file of a
+// single input (-o), the times in place of the tags (--length, --fade and --default), the curve of the fade
+// (--fade-exponent), the settings of a player (xsflib/player/settings.h) with --raw, --info, --version and --help.
+// Without -o, the tool renders each file to a WAV file beside it, with .wav in place of the extension of the file. The
+// tool plays a file with the defaults of the settings: --raw renders the file as it is, with no skip and no added
+// silence.
 //
 // The files are rendered one after another. A file that fails doesn't stop the rest. A library among the inputs is
 // skipped. The other files load it. Files dropped on the program become inputs.
 //
 // Each format gives its names, its description and the wording of some messages in a PlayTool. The main function of the
-// format calls RunPlayTool.
+// format calls RunPlayTool. --info prints to the output stream (Output), and the line of each render to the progress
+// stream (Progress).
 
 #pragma once
 
@@ -31,6 +33,7 @@
 
 #include "xsflib/ascii.h"
 #include "xsflib/cli/audio_out.h"
+#include "xsflib/cli/help.h"
 #include "xsflib/cli/tool.h"
 #include "xsflib/player/playback.h"
 #include "xsflib/player/render_frames.h"
@@ -58,11 +61,8 @@ struct PlayTool
     std::string name;
     std::string version;
 
-    // The help. It gives the usage line, `description`, and the options. `description` describes the tool, in lines
-    // that end with a newline. The -o and --info lines take the wording of the tool.
-    std::string description;
-    std::string output_option = "write FILE instead (one input only). The extension selects WAV or FLAC.";
-    std::string info_option = "print the tags and the files each input loads, and don't render";
+    // The paragraphs of the help after the usage line, which describe the tool (PlayHelp).
+    std::vector<std::string> description;
 
     // The extensions of the libraries and the minis of the format (".xyzlib" and ".minixyz").
     std::string library_extension;
@@ -70,9 +70,6 @@ struct PlayTool
 
     // A file of the format with its article ("a zsf file", "an xyz file").
     std::string a_file;
-
-    // The words in "error: --length requires a value".
-    std::string requires_a_value = "requires a value";
 
     // What the time before rendering is called in the report ("after 0.12 s of boot").
     std::string set_up = "boot";
@@ -114,57 +111,70 @@ struct PlayOptions
     bool info = false;
 };
 
-// Prints the help to `out`.
+} // namespace detail
+
+// The help of a play tool, in the layout of docs/command-line.md: the usage line, the description of the tool and the
+// options of the frame.
 template <typename Player>
-void PrintUsage(const PlayTool<Player>& tool, std::FILE* out)
+std::string PlayHelp(const PlayTool<Player>& tool)
 {
     using Options = player::PlaybackOptions<Player>;
     constexpr player::TrackSettings kSettings;
+    const auto number = [](double value)
+    {
+        char text[32];
+        std::snprintf(text, sizeof text, "%g", value);
+
+        return std::string(text);
+    };
     const std::string long_loops =
         kSettings.long_loop_minutes == 0 ? "off" : std::to_string(kSettings.long_loop_minutes) + ":00";
-    std::fprintf(out,
-                 "usage: %s [options] <file> [<file> ...]\n"
-                 "\n"
-                 "%s"
-                 "\n"
-                 "options:\n"
-                 "  -o, --output FILE  %s\n"
-                 "  --length T         play for T instead of the tagged length (seconds, m:s or h:m:s)\n"
-                 "  --fade T           fade out over T instead of the tagged fade\n"
-                 "  --default T        the length of a file without a length tag (default %lld:%02lld, with a %lld s\n"
-                 "                     fade)\n"
-                 "  --fade-exponent P  the fade curve: 1 = linear, 2 = square (default), from 0.5 to 4\n"
-                 "  --keep-opening     keep the silence before the first sound\n"
-                 "  --start-silence T  silence before the track (default %g)\n"
-                 "  --end-silence T    silence after the track (default %g)\n"
-                 "  --loops N          passes of a loop with loop tags, from 1 to %d (default: as tagged)\n"
-                 "  --loop-fade T      fade a loop out over T (default: as tagged)\n"
-                 "  --one-pass-over T  one pass of a loop whose two passes take longer than T (default: %s)\n"
-                 "  --ignore-tags      play every file for the default length and fade\n"
-                 "  --keep-ending      keep the silence at the end of a piece that ends\n"
-                 "  --raw              play the file as it is: no skip and no added silence\n"
-                 "  --info             %s\n"
-                 "  --version          show the version\n"
-                 "  -h, --help         show this help\n",
-                 tool.name.c_str(), tool.description.c_str(), tool.output_option.c_str(),
-                 Options::kDefaultLengthMs / 60000, Options::kDefaultLengthMs / 1000 % 60,
-                 static_cast<long long>(player::kDefaultFadeSeconds), kSettings.start_silence_ms / 1000.0,
-                 kSettings.end_silence_ms / 1000.0, player::kMaxLoops, long_loops.c_str(), tool.info_option.c_str());
+    char default_length[64];
+    std::snprintf(default_length, sizeof default_length, "%lld:%02lld, with a %lld s fade",
+                  Options::kDefaultLengthMs / 60000, Options::kDefaultLengthMs / 1000 % 60,
+                  static_cast<long long>(player::kDefaultFadeSeconds));
+
+    Help help;
+    help.usage = tool.name + " [options] <file> [<file> ...]";
+    help.paragraphs = tool.description;
+    help.options = {
+        {"-o, --output FILE", "write FILE instead (one input only); the extension selects WAV or FLAC"},
+        {"--length T", "play for T instead of the tagged length (seconds, m:s or h:m:s)"},
+        {"--fade T", "fade out over T instead of the tagged fade"},
+        {"--default T", "the length of a file without a length tag (default " + std::string(default_length) + ")"},
+        {"--fade-exponent P", "the fade curve: 1 = linear, 2 = square (default), from 0.5 to 4"},
+        {"--keep-opening", "keep the silence before the first sound"},
+        {"--start-silence T", "silence before the track (default " + number(kSettings.start_silence_ms / 1000.0) + ")"},
+        {"--end-silence T", "silence after the track (default " + number(kSettings.end_silence_ms / 1000.0) + ")"},
+        {"--loops N",
+         "passes of a loop with loop tags, from 1 to " + std::to_string(player::kMaxLoops) + " (default: as tagged)"},
+        {"--loop-fade T", "fade a loop out over T (default: as tagged)"},
+        {"--one-pass-over T", "one pass of a loop whose two passes take longer than T (default: " + long_loops + ")"},
+        {"--ignore-tags", "play every file for the default length and fade"},
+        {"--keep-ending", "keep the silence at the end of a piece that ends"},
+        {"--raw", "play the file as it is: no skip and no added silence"},
+        {"--info", "print the tags and the files that each input loads, without rendering"},
+    };
+
+    return HelpText(help);
 }
 
-// Prints the files that a set loads, its tags and its summary.
+namespace detail
+{
+
+// Prints the files that a set loads, its tags and its summary, to the output stream (Output).
 template <typename Player>
 void PrintInfo(const PlayTool<Player>& tool, player::Playback<Player>& playback)
 {
     const auto& set = playback.GetPlayer().GetLoadedSet();
     for (const auto& s : set.sources)
     {
-        std::fprintf(stderr, "file: %s\n", s.c_str());
+        std::fprintf(Output(), "file: %s\n", s.c_str());
     }
 
     for (const auto& [k, v] : playback.GetTags())
     {
-        std::fprintf(stderr, "%s=%s\n", k.c_str(), v.c_str());
+        std::fprintf(Output(), "%s=%s\n", k.c_str(), v.c_str());
     }
 
     const auto time = [&playback](uint64_t frames)
@@ -173,7 +183,7 @@ void PrintInfo(const PlayTool<Player>& tool, player::Playback<Player>& playback)
     };
 
     // Before Start, the length counts from the end of the silence before the track.
-    std::fprintf(stderr, "%s; length %s + fade %s%s\n", tool.describe_set(playback).c_str(),
+    std::fprintf(Output(), "%s; length %s + fade %s%s\n", tool.describe_set(playback).c_str(),
                  time(playback.PlayFrames() - playback.SilenceFrames()).c_str(), time(playback.FadeFrames()).c_str(),
                  playback.HasLengthTag() ? "" : " (defaults)");
 }
@@ -250,7 +260,7 @@ int Render(const PlayTool<Player>& tool, const std::string& in, const std::files
 
     // The macOS droplet shows the line before "output:" and opens the folder of the output.
     const double audio = pcm.size() / 2.0 / playback.SampleRate();
-    std::fprintf(stderr, "%s: %.2f s rendered in %.2f s (%.2fx real time) after %.2f s of %s\n",
+    std::fprintf(Progress(), "%s: %.2f s rendered in %.2f s (%.2fx real time) after %.2f s of %s\n",
                  out.filename().string().c_str(), audio, secs, audio / secs, boot, tool.set_up.c_str());
     rip::ReportOutput(out);
 
@@ -442,7 +452,7 @@ int ParseArgs(const PlayTool<Player>& tool, int argc, char** argv, PlayOptions<P
 {
     const auto usage = [&tool](std::FILE* out)
     {
-        PrintUsage(tool, out);
+        std::fputs(PlayHelp(tool).c_str(), out);
     };
 
     const auto option = [&o](const std::string& a, OptionValue& value)
@@ -455,13 +465,7 @@ int ParseArgs(const PlayTool<Player>& tool, int argc, char** argv, PlayOptions<P
         return parsed;
     }
 
-    if (!o.out.empty() && inputs.size() > 1)
-    {
-        std::fprintf(stderr, "error: -o requires a single input file\n");
-        return 2;
-    }
-
-    return 0;
+    return o.out.empty() ? 0 : RequireSingleInput(inputs.size(), "file");
 }
 
 template <typename Player>
@@ -491,13 +495,14 @@ int Run(const PlayTool<Player>& tool, int argc, char** argv)
         std::error_code ec;
         if (fs::is_directory(in, ec))
         {
-            std::fprintf(stderr, "error: %s is a folder, not %s\n", in.c_str(), tool.a_file.c_str());
+            std::fprintf(stderr, "error: %s: a folder, not %s\n", in.c_str(), tool.a_file.c_str());
             return 1;
         }
 
         if (AsciiLower(fs::path(in).extension().string()) == tool.library_extension)
         {
-            std::fprintf(stderr, "skipped %s: a library that %s files load\n", in.c_str(), tool.mini_extension.c_str());
+            std::fprintf(Progress(), "skipped %s: a library that %s files load\n", in.c_str(),
+                         tool.mini_extension.c_str());
             return 0;
         }
 

@@ -353,16 +353,16 @@ void TestUnevenPasses()
     XSFLIB_CHECK(Is(same_frame_timing, 300, 7000) && HasNoPass(same_frame_timing));
 }
 
-// A script that sounds from its start and loops track 0 at frames `first` and `second`.
-std::function<void(ScriptedModel&, uint64_t)> LoopsAt(uint64_t first, uint64_t second)
+// A script that sounds from its start and loops `track` at frames `first` and `second`.
+std::function<void(ScriptedModel&, uint64_t)> LoopsAt(uint64_t first, uint64_t second, int track = 0)
 {
-    return [first, second](ScriptedModel& m, uint64_t frame)
+    return [first, second, track](ScriptedModel& m, uint64_t frame)
     {
         m.sound = true;
 
         if (frame == first || frame == second)
         {
-            m.Loop(0, 0x40);
+            m.Loop(track, 0x40);
         }
     };
 }
@@ -461,23 +461,14 @@ void TestOthersLooped()
     // Track 1 goes round at frames 100 and 200. Other tracks that loop for the second time in frame 350 move the loop's
     // point to the end of frame 350, or its start with the same-frame rules. No pass of track 1 gives that length.
     // Others that looped before frame 200 leave it at frame 200, with track 1's pass.
-    const auto twice = [](ScriptedModel& m, uint64_t frame)
-    {
-        m.sound = true;
-
-        if (frame == 100 || frame == 200)
-        {
-            m.Loop(1, 0x40);
-        }
-    };
     OthersModel late;
-    late.script = twice;
+    late.script = LoopsAt(100, 200, 1);
     late.others_at = 350;
     OthersModel late_same_frame;
-    late_same_frame.script = twice;
+    late_same_frame.script = LoopsAt(100, 200, 1);
     late_same_frame.others_at = 350;
     OthersModel early;
-    early.script = twice;
+    early.script = LoopsAt(100, 200, 1);
     early.others_at = 150;
 
     const std::optional<rip::Timing> late_timing = rip::MeasureLength(late, rip::LengthRules{});
@@ -530,6 +521,55 @@ void TestOthersLooped()
     const std::optional<rip::Timing> moved_timing = rip::MeasureLength(moved, rip::LengthRules{});
 
     XSFLIB_CHECK(Is(moved_timing, 993, 7000) && HasPass(moved_timing, 393, 300));
+}
+
+// An OthersModel that also reports the last passes of the tracks that held the fade back.
+struct OthersPassModel : OthersModel
+{
+    std::optional<rip::PassRange> OthersPass(int track) const
+    {
+        passes_for = track;
+
+        return others_pass;
+    }
+
+    std::optional<rip::PassRange> others_pass;
+    mutable int passes_for = -1; // the track whose loops count, as MeasureLength last gave it
+};
+
+void TestOthersPass()
+{
+    // Track 1 goes round at frames 100 and 200, a pass of 100 frames (300 ms). The others loop for the second time in
+    // frame 210 and hold the fade back to the end of frame 210 (633 ms). Passes of 95 to 110 frames are within 50 ms of
+    // track 1's pass: the loop keeps it, and starts two passes before the end of the length. Passes up to 120 frames
+    // (60 ms more) are not, and the loop has no pass. The length is the same in each case.
+    const auto measure = [](uint64_t others_at, std::optional<rip::PassRange> others_pass, int* passes_for)
+    {
+        OthersPassModel model;
+        model.script = LoopsAt(100, 200, 1);
+        model.others_at = others_at;
+        model.others_pass = others_pass;
+        const std::optional<rip::Timing> timing = rip::MeasureLength(model, rip::LengthRules{});
+        *passes_for = model.passes_for;
+
+        return timing;
+    };
+
+    int near_for = -1;
+    int far_for = -1;
+    int none_for = -1;
+    int early_for = -1;
+    const std::optional<rip::Timing> near = measure(210, rip::PassRange{.shortest = 95, .longest = 110}, &near_for);
+    const std::optional<rip::Timing> far = measure(210, rip::PassRange{.shortest = 95, .longest = 120}, &far_for);
+    const std::optional<rip::Timing> none = measure(210, std::nullopt, &none_for);
+    const std::optional<rip::Timing> early = measure(150, rip::PassRange{.shortest = 50, .longest = 50}, &early_for);
+
+    XSFLIB_CHECK(Is(near, 633, 7000) && HasPass(near, 33, 300) && near_for == 1);
+    XSFLIB_CHECK(Is(far, 633, 7000) && HasNoPass(far) && far_for == 1);
+    XSFLIB_CHECK(Is(none, 633, 7000) && HasNoPass(none));
+
+    // Others that looped before frame 200 don't hold the fade back. Their passes don't count, and aren't asked for.
+    XSFLIB_CHECK(Is(early, 603, 7000) && HasPass(early, 3, 300) && early_for == -1);
 }
 
 void TestLoopWithoutSound()
@@ -904,6 +944,7 @@ int main()
         TestUnevenPasses();
         TestShortFirstPass();
         TestOthersLooped();
+        TestOthersPass();
         TestLoopWithoutSound();
         TestEnds();
         TestBusySilenceAndLimit();

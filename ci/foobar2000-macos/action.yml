@@ -28,11 +28,12 @@ runs:
       with:
         version: ${{ inputs.foobar2000-version }}
         sha256: ${{ inputs.foobar2000-sha256 }}
+    # The project's CMakeLists.txt sets the oldest macOS that the component runs on (XsflibDeploymentTarget.cmake).
     - name: Build (Apple Silicon)
       shell: bash
       run: |
         cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DFOOBAR2000_SDK_DIR="${{ github.workspace }}/sdk" \
-          -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
+          -DCMAKE_OSX_ARCHITECTURES=arm64
         cmake --build build --target ${{ inputs.component }} --parallel
     - uses: actions/download-artifact@v8
       with:

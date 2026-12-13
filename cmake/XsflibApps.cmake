@@ -88,7 +88,7 @@ endfunction()
 # is an AppleScript applet with the tool inside, in Contents/Resources. The app's Info.plist contains VERSION. The app
 # is APP_NAME.app (by default, tool.app). The app's script is SCRIPT. By default, it's the rip and play tools' droplet
 # script with `tool` filled in. With HANDLERS, the app's script is SCRIPT with each @VAR@ replaced, followed by the
-# handlers that the droplet scripts share: showResults, lastPathComponent, lastLine and joinLines. RESOURCES are files
+# handlers that the droplet scripts share: showResults, reportOfRun and their helpers. RESOURCES are files
 # that go into Contents/Resources beside the tool, such as the licences that a package ships. A relative path is
 # relative to the current source folder.
 function(xsflib_add_droplet tool)
@@ -211,10 +211,12 @@ function(xsflib_add_version_test program)
     set_tests_properties(${arg_NAME} PROPERTIES PASS_REGULAR_EXPRESSION "^${program} ${version_pattern}[\r\n]*$")
 endfunction()
 
-# A test that the sequence converter `converter` rejects ARGUMENT, an option with a value out of its range, such as
-# `--port 16=1`. The test is <converter>_<option>_range, with the option's name after its dashes:
-# <converter>_port_range. It passes when the converter says "<ARGUMENT> is out of range". It gives the converter a
-# missing input with the extension EXTENSION. The converter never reads the input: the option fails first.
+# A test that the program `converter`, such as a sequence converter, rejects ARGUMENT, an option with a value out of
+# its range, such as `--port 16=1`. The test is <converter>_<option>_range, with the option's name after its dashes:
+# <converter>_port_range. It passes when the program exits with code 2, a bad command line, and its stderr matches the
+# message "<ARGUMENT> is out of range" (check_bad_command_line.cmake), the text of ParseAssignmentOption in
+# `cli/tool.h`. The test gives the program a missing input with the extension EXTENSION. The program never reads the
+# input: the option fails first.
 #
 #   xsflib_add_range_test(xyz2midi ARGUMENT "--port 16=1" EXTENSION .xyz)
 function(xsflib_add_range_test converter)
@@ -226,12 +228,16 @@ function(xsflib_add_range_test converter)
     set(name ${converter}_${CMAKE_MATCH_1}_range)
     separate_arguments(argument UNIX_COMMAND "${arg_ARGUMENT}")
     string(REGEX REPLACE "([][.*+?^$()|\\])" "\\\\\\1" pattern "${arg_ARGUMENT}")
-    add_test(NAME ${name} COMMAND ${converter} ${argument} missing${arg_EXTENSION})
-    set_tests_properties(${name} PROPERTIES PASS_REGULAR_EXPRESSION "${pattern} is out of range")
+    string(APPEND pattern " is out of range")
+    list(APPEND argument missing${arg_EXTENSION})
+    add_test(NAME ${name}
+             COMMAND ${CMAKE_COMMAND} -DPROGRAM=$<TARGET_FILE:${converter}> "-DARGUMENTS=${argument}"
+                     "-DPATTERN=${pattern}" -P
+                     ${CMAKE_CURRENT_FUNCTION_LIST_DIR}/check_bad_command_line.cmake)
 endfunction()
 
-# A test that the sequence converter `converter` rejects --var 32=1, past the player and global variables 0 to 31. The
-# test is <converter>_var_range (xsflib_add_range_test).
+# A test that the program `converter`, a sequence converter or a rip tool, rejects --var 32=1, past the player and
+# global variables 0 to 31. The test is <converter>_var_range (xsflib_add_range_test).
 #
 #   xsflib_add_var_range_test(xyz2midi EXTENSION .xyz)
 function(xsflib_add_var_range_test converter)
@@ -240,7 +246,8 @@ function(xsflib_add_var_range_test converter)
 endfunction()
 
 # The tests of the sequence converter `converter`. <converter>_version checks that the converter reports VERSION.
-# xsflib_add_range_test adds the test of RANGE_ARGUMENT, by default `--var 32=1` (<converter>_var_range). The test
+# xsflib_add_range_test adds the test of RANGE_ARGUMENT, by default `--var 32=1` (<converter>_var_range). With UNITS,
+# <converter>_units runs the target UNITS, the unit tests of the converter. The test
 # program <converter>_test, from SOURCES and linked with LIBRARIES, converts and checks every sequence of an archive.
 # SOURCES are paths from the project's root, by default tests/<converter>_test.cpp. <converter>_archive runs the program
 # on the archive that the cache variable <CONVERTER>_TEST_ARCHIVE names. ARCHIVE_DESCRIPTION describes that variable,
@@ -256,13 +263,13 @@ endfunction()
 #
 #   xsflib_add_converter_tests(xyz2midi EXTENSION .xyz VERSION ${PROJECT_VERSION} LIBRARIES xyz2midi_core)
 #   xsflib_add_converter_tests(xyz2midi EXTENSION .xyz VERSION ${PROJECT_VERSION} LIBRARIES xyz2midi_core
-#                              GENERATED_FILES abc GENERATED_ARCHIVE test.abc)
+#                              GENERATED_FILES abc GENERATED_ARCHIVE test.abc UNITS xyz2midi_units)
 #   xsflib_add_converter_tests(xyz2midi EXTENSION .xyz VERSION ${PROJECT_VERSION} LIBRARIES xyz2midi_core
 #                              SOURCES tests/xyz2midi_test.cpp tests/helpers.cpp RANGE_ARGUMENT "--port 16=1"
 #                              ARCHIVE_DESCRIPTION "Sound archive or disc image for the conversion test")
 function(xsflib_add_converter_tests converter)
     cmake_parse_arguments(arg ""
-                          "EXTENSION;VERSION;GENERATED_FILES;GENERATED_ARCHIVE;RANGE_ARGUMENT;ARCHIVE_DESCRIPTION"
+                          "EXTENSION;VERSION;GENERATED_FILES;GENERATED_ARCHIVE;RANGE_ARGUMENT;ARCHIVE_DESCRIPTION;UNITS"
                           "LIBRARIES;SOURCES" ${ARGN})
     string(TOUPPER ${converter} upper)
     if (NOT arg_SOURCES)
@@ -281,6 +288,9 @@ function(xsflib_add_converter_tests converter)
 
     xsflib_add_version_test(${converter} VERSION ${arg_VERSION})
     xsflib_add_range_test(${converter} ARGUMENT "${arg_RANGE_ARGUMENT}" EXTENSION ${arg_EXTENSION})
+    if (arg_UNITS)
+        add_test(NAME ${converter}_units COMMAND ${arg_UNITS})
+    endif()
 
     set(${upper}_TEST_ARCHIVE "" CACHE FILEPATH "${arg_ARCHIVE_DESCRIPTION}")
     if (${upper}_TEST_ARCHIVE AND EXISTS "${${upper}_TEST_ARCHIVE}")
@@ -397,8 +407,9 @@ function(xsflib_add_foobar2000_component name)
         target_compile_options(${name} PRIVATE ${arg_OPTIONS})
         # foobar2000 loads every component into one process. dyld can bind an exported C++ symbol, such as an inline SDK
         # function, to another component's copy. The SDK's Xcode projects build with hidden symbols for that reason.
-        # Here too, only the entry point is exported. Code that nothing uses is stripped.
-        target_link_options(${name} PRIVATE -Wl,-exported_symbol,_foobar2000_get_interface -Wl,-dead_strip)
+        # Here too, only the entry point is exported. Code that nothing uses is stripped in every build, Debug included.
+        xsflib_dead_strip_options(compile_options dead_strip_options)
+        target_link_options(${name} PRIVATE -Wl,-exported_symbol,_foobar2000_get_interface ${dead_strip_options})
         xsflib_sign_bundle(${name})
     else()
         # The shared.dll import library for this architecture.

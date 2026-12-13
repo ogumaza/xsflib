@@ -205,6 +205,15 @@ int main()
         Expect(CheckDescriptorVersion("process", 1, 1), std::nullopt, "version 1");
         Expect(CheckDescriptorVersion("archive", 2, 1), "archive descriptor version 2; this player supports version 1",
                "version 2");
+        Expect(CheckDescriptorVersion("process", 2, 1, 2), std::nullopt, "version 2 of 1 and 2");
+        Expect(CheckDescriptorVersion("process", 3, 1, 2),
+               "process descriptor version 3; this player supports versions 1 and 2", "version 3 of 1 and 2");
+        Expect(CheckDescriptorVersion("process", 0, 1, 3),
+               "process descriptor version 0; this player supports versions 1 to 3", "version 0 of 1 to 3");
+        Expect(CheckDescriptorVersion("archive", 4, 1, 3),
+               "archive descriptor version 4; this player supports versions 1 to 3", "version 4 of 1 to 3");
+        Expect(CheckDescriptorVersion("archive", 2, 1, 1),
+               "archive descriptor version 2; this player supports version 1", "one version as a range");
 
         Expect(CheckDescriptorFlags("archive", 0, 0), std::nullopt, "no flags");
         Expect(CheckDescriptorFlags("process", 4, 0), "the process descriptor's flags are 0x4; version 1 has none",

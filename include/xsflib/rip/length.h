@@ -152,6 +152,18 @@ struct VoicePlace
     int64_t position = 0;
 };
 
+// The shortest and the longest last pass, in frames, of the tracks that held the fade of a loop back (see OthersPass of
+// a model in MeasureLength).
+struct PassRange
+{
+    uint64_t shortest = 0;
+    uint64_t longest = 0;
+};
+
+// The most milliseconds by which the passes of the tracks that held a loop back may differ from the pass of the loop,
+// and the loop still keep its pass. The tracks of one loop jump on the frames of the sound code, a little apart.
+inline constexpr long long kSamePassMs = 50;
+
 // Whether every track of `model` other than `track` has looped kLengthLoops times, by OthersLooped of the model (see
 // MeasureLength). A model without it has no tracks that hold the fade back. `model` isn't const. OthersLooped then
 // works whether the model declares it const or not.
@@ -165,6 +177,21 @@ bool OtherTracksLooped([[maybe_unused]] Model& model, [[maybe_unused]] int track
     else
     {
         return true;
+    }
+}
+
+// The passes of the tracks of `model` other than `track` that held the fade back, by OthersPass of the model (see
+// MeasureLength), or nothing. A model without it reports no passes. `model` isn't const, as for OtherTracksLooped.
+template <typename Model>
+std::optional<PassRange> OtherTracksPass([[maybe_unused]] Model& model, [[maybe_unused]] int track)
+{
+    if constexpr (requires { model.OthersPass(track); })
+    {
+        return model.OthersPass(track);
+    }
+    else
+    {
+        return std::nullopt;
     }
 }
 
@@ -453,6 +480,11 @@ private:
         if (loops_seen_ == kLengthLoops)
         {
             loop_frame_ = frame_ + rules_.loop_offset;
+
+            // A pass is the frames from the end of the first pass to the end of the last, divided by the passes after
+            // the first.
+            constexpr auto kPasses = static_cast<uint64_t>(kLengthLoops);
+            pass_ = (loop_frame_ - pass_start_frame_) / (kPasses - 1);
         }
     }
 
@@ -460,7 +492,8 @@ private:
     // music: the sequence ended at its last sound. Other tracks that loop at other lengths hold the fade back until
     // each of them has looped kLengthLoops times too (OthersLooped of the model). Until then, each frame moves the loop
     // point on to the next frame. The fade then starts where the last of them looped, and the timing has no pass: no
-    // number of passes of one loop gives that length.
+    // number of passes of one loop gives that length. Where the other tracks loop at the same length, a little apart
+    // (HeldPass), the timing keeps the pass.
     std::optional<Timing> LoopTiming()
     {
         if (loops_seen_ < kLengthLoops)
@@ -475,7 +508,13 @@ private:
                 return EndAt(last_sound_ + 1);
             }
 
-            return held_back_ ? LoopAt(loop_frame_) : LoopWithPass();
+            if (!held_back_)
+            {
+                return rip::PassesAt(loop_frame_, pass_, rules_.frame_ms, rules_.fade_ms);
+            }
+
+            return HeldPass() ? rip::PassesAt(loop_frame_, pass_, rules_.frame_ms, rules_.fade_ms)
+                              : LoopAt(loop_frame_);
         }
 
         loop_frame_ = frame_ + 1 + rules_.loop_offset;
@@ -484,14 +523,26 @@ private:
         return std::nullopt;
     }
 
-    // The timing of the loop with its pass, where PassesAt keeps one. A pass is the frames from the end of the first
-    // pass to the end of the last, divided by the passes after the first.
-    Timing LoopWithPass() const
+    // Whether a loop that other tracks held back keeps its pass: the shortest and the longest last pass of those tracks
+    // (OthersPass of the model) are each within kSamePassMs of the pass of the loop. The tracks then repeat with that
+    // pass, a little apart, and the music repeats from the last of their jumps on. The pass ends at the fade, and the
+    // loop starts two passes before it (PassesAt). The length stays where the last of them looped.
+    bool HeldPass()
     {
-        constexpr auto kPasses = static_cast<uint64_t>(kLengthLoops);
-        const uint64_t pass = (loop_frame_ - pass_start_frame_) / (kPasses - 1);
+        const std::optional<PassRange> others = OtherTracksPass(model_, loop_.first);
+        if (!others)
+        {
+            return false;
+        }
 
-        return rip::PassesAt(loop_frame_, pass, rules_.frame_ms, rules_.fade_ms);
+        const auto near = [this](uint64_t frames)
+        {
+            const uint64_t apart = frames > pass_ ? frames - pass_ : pass_ - frames;
+
+            return static_cast<double>(apart) * rules_.frame_ms <= static_cast<double>(kSamePassMs);
+        };
+
+        return near(others->shortest) && near(others->longest);
     }
 
     // Some sequences reach a point where every open track waits. A track may wait for notes that never end (held notes
@@ -631,6 +682,7 @@ private:
     uint64_t first_loop_frame_ = 0;
     uint64_t pass_start_frame_ = 0;
     uint64_t loop_frame_ = 0;
+    uint64_t pass_ = 0; // the pass of the loop, in frames, once it has gone round kLengthLoops times
     bool held_back_ = false;
 
     // The first sample that isn't 0, in milliseconds from the start of the analysis, once found.
@@ -667,7 +719,11 @@ private:
 //
 // The model may also provide `bool OthersLooped(int track)`: whether every track other than `track`, the track whose
 // loops count, has looped kLengthLoops times or doesn't hold the fade back. A model whose tracks loop at other lengths
-// then gets its fade once each of them has played its loop twice.
+// then gets its fade once each of them has played its loop twice. A model with OthersLooped may also provide
+// `std::optional<PassRange> OthersPass(int track)`: the shortest and the longest last pass, in frames, of the tracks
+// that held the fade back. A loop whose tracks all repeat within kSamePassMs of its pass then keeps its pass: its
+// `loop` starts two passes before the end of its length, and the length stays the same. A model without it gives a held
+// loop no pass.
 //
 // A model may leave out any of the tests from `Ringing` to `ActiveChannels`. MeasureLength then takes the answer of a
 // model that follows only its output: no voices, a sequence player that's never active, settled, stuck or moving, and

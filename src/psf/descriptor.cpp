@@ -65,12 +65,30 @@ std::string FlagBitsText(uint32_t flags)
 
 } // namespace
 
+std::string SupportedVersions(uint32_t lowest, uint32_t highest)
+{
+    if (highest <= lowest)
+    {
+        return "version " + std::to_string(lowest);
+    }
+
+    const char* between = highest == lowest + 1 ? " and " : " to ";
+
+    return "versions " + std::to_string(lowest) + between + std::to_string(highest);
+}
+
 std::optional<std::string> CheckDescriptorVersion(std::string_view name, uint32_t version, uint32_t supported)
 {
-    if (version != supported)
+    return CheckDescriptorVersion(name, version, supported, supported);
+}
+
+std::optional<std::string> CheckDescriptorVersion(std::string_view name, uint32_t version, uint32_t lowest,
+                                                  uint32_t highest)
+{
+    if (version < lowest || version > highest)
     {
-        return std::string(name) + " descriptor version " + std::to_string(version) +
-               "; this player supports version " + std::to_string(supported);
+        return std::string(name) + " descriptor version " + std::to_string(version) + "; this player supports " +
+               SupportedVersions(lowest, highest);
     }
 
     return std::nullopt;

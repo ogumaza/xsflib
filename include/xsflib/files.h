@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
-// Files and their paths: UTF-8 text for a path on every platform, a test of a name's extension, and reading and writing
-// whole files.
+// Files and their paths: UTF-8 text for a path on every platform, the file name of a path in a game's file system, a
+// test of a name's extension, and reading and writing whole files.
 
 #pragma once
 
@@ -25,6 +25,15 @@ std::filesystem::path PathFromUtf8(const std::string& s);
 
 // A path as UTF-8 text.
 std::string Utf8(const std::filesystem::path& p);
+
+// The file name of `path`, a path in a game's file system where '/' separates the folders: the part after its last '/',
+// or the whole path for a path without a folder.
+inline std::string FileNameOf(const std::string& path)
+{
+    const std::size_t slash = path.rfind('/');
+
+    return slash == std::string::npos ? path : path.substr(slash + 1);
+}
 
 // Whether `name` ends in `extension`, such as ".zip", with ASCII letters in any case.
 bool EndsInExtension(std::string_view name, std::string_view extension);

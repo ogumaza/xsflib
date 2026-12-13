@@ -38,6 +38,16 @@ void TestPaths()
     XSFLIB_CHECK(xsflib::Utf8(xsflib::PathFromUtf8(kName).filename()) == "set.minixyz");
 }
 
+// The file name of a path in a game's file system: the part after the last '/', or the whole path.
+void TestFileNameOf()
+{
+    XSFLIB_CHECK(xsflib::FileNameOf("content/Sound/sound.xyz") == "sound.xyz");
+    XSFLIB_CHECK(xsflib::FileNameOf("sound.xyz") == "sound.xyz");
+    XSFLIB_CHECK(xsflib::FileNameOf("/sound.xyz") == "sound.xyz");
+    XSFLIB_CHECK(xsflib::FileNameOf("content/Sound/").empty());
+    XSFLIB_CHECK(xsflib::FileNameOf("").empty());
+}
+
 // An extension matches at the end of a name, with ASCII letters in any case.
 void TestEndsInExtension()
 {
@@ -239,6 +249,7 @@ int main()
     const auto tests = []
     {
         TestPaths();
+        TestFileNameOf();
         TestEndsInExtension();
         TestFiles();
         TestHex();

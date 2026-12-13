@@ -151,7 +151,7 @@ int RunWith(const std::vector<std::string>& args)
     xsflib::cli::PlayTool<Player> tool;
     tool.name = "testplay";
     tool.version = "1.0.0";
-    tool.description = "Renders test files.\n";
+    tool.description = {"Renders test files."};
     tool.library_extension = ".testlib";
     tool.mini_extension = ".minitest";
     tool.a_file = "a test file";

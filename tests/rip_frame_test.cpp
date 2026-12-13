@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: MIT
 
 // Unit tests for the frame of the rip tools (xsflib/cli/rip.h): the options, a format's extra option, the errors, the
-// loop over the inputs, the tags that every rip gets, the registries of file names, the skipped-sound text, the length
-// analysis, the order of the analyses, their reports and the seconds that they took, the mini writer and its settings,
-// the library writer, and RunParallel (xsflib/cli/parallel.h).
+// loop over the inputs, the help, --quiet, the tags that every rip gets with the ripper tag, the registries of file
+// names, the skipped-sound text, the length analysis, the order of the analyses, their reports
+// and the seconds that they took, the mini writer and its settings, the library writer, and RunParallel
+// (xsflib/cli/parallel.h). The texts follow docs/command-line.md.
 
 #include <algorithm>
 #include <chrono>
@@ -55,8 +56,7 @@ struct TestTool
     {
         tool.name = "tstrip";
         tool.version = "1.2.3";
-        tool.usage = "usage: tstrip [options] <input>...\n";
-        tool.requires_a_value = "needs a value";
+        tool.suffix = "_tst";
         tool.max_jobs_32bit = 8;
 
         tool.parse_option = [](const std::string& option, const std::function<std::string()>& next, TestOptions& o)
@@ -118,7 +118,38 @@ void TestOptionsAndInputs()
     XSFLIB_CHECK(t.ripped == std::vector<std::string>({"a"}));
     XSFLIB_CHECK(t.last.firmware == "f.bin" && !t.last.lengths && t.last.bgm && t.last.mode == "archive");
     XSFLIB_CHECK(t.last.only_archive == "x" && t.last.only_text == "^SEQ_" && t.last.jobs == 3);
-    XSFLIB_CHECK(t.last.by == "tstrip");
+    XSFLIB_CHECK(t.last.by == "tstrip" && t.last.ripper == "tstrip 1.2.3" && !t.last.quiet);
+
+    // --quiet reaches the rip and silences the progress stream until the next run.
+    std::FILE* progress = nullptr;
+    t.tool.rip_input = [&](const std::string&, const TestOptions& o, xsflib::cli::FileNameRegistries&)
+    {
+        t.last = o;
+        progress = xsflib::cli::Progress();
+
+        return 0;
+    };
+
+    XSFLIB_CHECK(t.Run({"-q", a}) == 0 && t.last.quiet && progress != stderr);
+    XSFLIB_CHECK(t.Run({"--quiet", a}) == 0 && t.last.quiet && progress != stderr);
+    XSFLIB_CHECK(t.Run({a}) == 0 && !t.last.quiet && progress == stderr);
+
+    // A tool without the ripper tag, and whose --by has no default.
+    t.tool.ripper_tag = false;
+    t.tool.by_defaults_to_tool = false;
+
+    XSFLIB_CHECK(t.Run({a}) == 0 && t.last.ripper.empty() && t.last.by.empty());
+    XSFLIB_CHECK(t.Run({"--by", "B", a}) == 0 && t.last.by == "B");
+
+    t.tool.ripper_tag = true;
+    t.tool.by_defaults_to_tool = true;
+    t.tool.rip_input = [&t](const std::string& input, const TestOptions& o, xsflib::cli::FileNameRegistries&)
+    {
+        t.ripped.push_back(xsflib::Utf8(xsflib::PathFromUtf8(input).filename()));
+        t.last = o;
+
+        return input.ends_with("bad") ? 1 : 0;
+    };
 
     // Each input once, the highest exit code.
     XSFLIB_CHECK(t.Run({a, bad, a}) == 1);
@@ -132,33 +163,123 @@ void TestOptionsAndInputs()
     XSFLIB_CHECK(t.Run({"--archive", "x", a}) == 2);
 }
 
+// The tags of every rip: the ripper tag (xyzrip=xyzrip 1.2.0), <format>by when --by isn't empty, and the mode.
 void TestTags()
 {
     xsflib::cli::RipOptions o;
     o.by = "tstrip";
+    o.ripper = "tstrip 1.2.3";
     o.artist = "Someone";
+    xsflib::cli::RipOptions without = o;
+    without.by.clear();
+    without.ripper.clear();
 
     const auto tags = xsflib::cli::RipTags(o, "Game", "tst", "archive");
+    const auto bare = xsflib::cli::RipTags(without, "Game", "tst", nullptr);
 
     XSFLIB_CHECK(tags.at("game") == "Game" && tags.at("artist") == "Someone" && !tags.count("year"));
     XSFLIB_CHECK(tags.at("tstby") == "tstrip" && tags.at("tst_mode") == "archive" && tags.at("utf8") == "1");
-    XSFLIB_CHECK(!xsflib::cli::RipTags(o, "Game", "tst", nullptr).count("tst_mode"));
+    XSFLIB_CHECK(tags.at("tstrip") == "tstrip 1.2.3");
+    XSFLIB_CHECK(!bare.count("tst_mode") && !bare.count("tstby") && !bare.count("tstrip") && bare.size() == 3);
 }
 
+// The help of a rip tool: the parts of the tool in the layout and the order of docs/command-line.md.
+void TestHelp()
+{
+    xsflib::cli::RipTool<TestOptions> tool;
+    tool.name = "tstrip";
+    tool.version = "1.2.3";
+    tool.suffix = "_tst";
+    tool.description = {"Rips each input into a .tstlib and a .minitst for each sound."};
+    tool.list_help = "the sound archives";
+    tool.mode_help = "game mode runs the game's code";
+    tool.archive_help = "its path in the game";
+    tool.bgm_help = ": the sounds marked as music";
+    tool.options = {{"--firmware FILE", "the firmware for archive mode"}};
+    tool.max_jobs_32bit = 8;
+
+    const std::string expected =
+        "usage: tstrip [options] <input> [<input> ...]\n"
+        "\n"
+        "Rips each input into a .tstlib and a .minitst for each sound.\n"
+        "\n"
+        "The rips go in a folder next to the input, named after it with \"_tst\" added. You\n"
+        "can also drop files on tstrip.exe on Windows or tstrip.app on macOS.\n"
+        "\n"
+        "options:\n"
+        "  -o, --output DIR     put the rips in DIR\n"
+        "  --list               list the sound archives, then stop\n"
+        "  --mode game|archive  game mode runs the game's code\n"
+        "  --archive PATH       rip only this sound archive of a game (its path in the\n"
+        "                       game)\n"
+        "  --only REGEX         rip only the sounds whose label matches\n"
+        "  --bgm                rip only the music: the sounds marked as music\n"
+        "  --no-length          skip the length analysis and omit the length and fade\n"
+        "                       tags\n"
+        "  --firmware FILE      the firmware for archive mode\n"
+        "  --jobs N             the number of length analyses that run at once (default:\n"
+        "                       the number of CPU threads, and at most 8 in a 32-bit\n"
+        "                       build)\n"
+        "  -q, --quiet          print errors and warnings only\n"
+        "  --game NAME, --artist NAME, --year DATE, --copyright TEXT, --by NAME\n"
+        "                       tags (--game defaults to the input's name, --by to\n"
+        "                       tstrip)\n"
+        "  --version            show the version\n"
+        "  -h, --help           show this help\n";
+
+    XSFLIB_CHECK(xsflib::cli::RipHelp(tool) == expected);
+
+    // A tool without modes, --archive or an app, with its words, and without a default of --by.
+    tool.modes = false;
+    tool.archives = false;
+    tool.droplet_app = false;
+    tool.by_defaults_to_tool = false;
+    tool.input_word = "image";
+    tool.sound_word = "track";
+    tool.jobs_word = "renders";
+    tool.game_default = "the title in the image";
+    tool.max_jobs_32bit.reset();
+
+    const std::string other = xsflib::cli::RipHelp(tool);
+
+    XSFLIB_CHECK(other.starts_with("usage: tstrip [options] <image> [<image> ...]\n"));
+    XSFLIB_CHECK(other.find("can also drop files on tstrip.exe on Windows.\n") != std::string::npos &&
+                 other.find(".app") == std::string::npos);
+    XSFLIB_CHECK(other.find("--mode") == std::string::npos && other.find("--archive") == std::string::npos);
+    XSFLIB_CHECK(other.find("  --only REGEX      rip only the tracks whose label matches\n") != std::string::npos);
+    XSFLIB_CHECK(other.find("the number of renders that run at once (default: the number\n"
+                            "                    of CPU threads)\n") != std::string::npos);
+    XSFLIB_CHECK(other.find("tags (--game defaults to the title in the image; --by is\n"
+                            "                    written only when given)\n") != std::string::npos);
+
+    // A tool can give the whole text of --only.
+    tool.only_help = "rip only the songs whose name matches";
+
+    XSFLIB_CHECK(xsflib::cli::RipHelp(tool).find("  --only REGEX      rip only the songs whose name matches\n") !=
+                 std::string::npos);
+
+    // A tool can give the whole text of --no-length, before its detail.
+    tool.no_length_text = "omit the length and fade tags";
+    tool.no_length_help = ": the analysis runs";
+
+    XSFLIB_CHECK(xsflib::cli::RipHelp(tool).find(
+                     "  --no-length       omit the length and fade tags: the analysis runs\n") != std::string::npos);
+}
+
+// The skipped sounds: one reason for each cause with a count, in the order of the causes.
 void TestSkippedText()
 {
+    using xsflib::cli::kNoSound;
     using xsflib::cli::SkippedText;
 
-    XSFLIB_CHECK(SkippedText(0, "data outside the archive", 0, "sound").empty());
-    XSFLIB_CHECK(SkippedText(1, "data outside the archive", 0, "sound") ==
-                 "; 1 sound skipped (data outside the archive)");
-    XSFLIB_CHECK(SkippedText(0, "data not there", 2, "sequence") == "; 2 sequences skipped (no sound)");
-    XSFLIB_CHECK(SkippedText(2, "data outside the archive", 1, "sound") ==
-                 "; 3 sounds skipped (2 data outside the archive, 1 no sound)");
-
-    // With an empty noun, the count stands alone.
-    XSFLIB_CHECK(SkippedText(0, "", 3, "") == "; 3 skipped (no sound)");
-    XSFLIB_CHECK(SkippedText(0, "", 1, "") == "; 1 skipped (no sound)");
+    XSFLIB_CHECK(SkippedText({}, "sound").empty());
+    XSFLIB_CHECK(SkippedText({{0, "data missing"}, {0, kNoSound}}, "sound").empty());
+    XSFLIB_CHECK(SkippedText({{1, "data missing"}, {0, kNoSound}}, "sound") == "; 1 sound skipped (data missing)");
+    XSFLIB_CHECK(SkippedText({{0, "data missing"}, {2, kNoSound}}, "track") == "; 2 tracks skipped (no sound)");
+    XSFLIB_CHECK(SkippedText({{2, "data missing"}, {1, kNoSound}}, "sound") ==
+                 "; 3 sounds skipped (2 data missing, 1 no sound)");
+    XSFLIB_CHECK(SkippedText({{1, "data missing"}, {0, "a stream"}, {4, kNoSound}}, "song") ==
+                 "; 5 songs skipped (1 data missing, 4 no sound)");
 }
 
 void TestNamesIn()
@@ -313,6 +434,7 @@ void TestMiniSettings()
         settings.sizes = true;
         settings.paths = &paths;
         settings.stream = file;
+        settings.errors = file;
         written = xsflib::cli::WriteMinis(dir, names, jobs, {{"game", "Game"}}, xsflib::rip::LengthFrom::kFirstSound,
                                           settings, build);
     };
@@ -371,6 +493,7 @@ void TestMiniLengthFrom()
     {
         xsflib::cli::MiniSettings settings;
         settings.stream = file;
+        settings.errors = file;
         from_start =
             xsflib::cli::WriteMinis(dir, names, ends, {}, xsflib::rip::LengthFrom::kTrackStart, settings, build);
         refused =
@@ -445,6 +568,18 @@ void TestMiniNumberedTitles()
     XSFLIB_CHECK(hundred_paths[99].filename() == "100 Song 100.minitst");
 }
 
+// The settings of an analysis whose progress lines and warnings go to `file`, with a progress line after every `every`
+// jobs.
+xsflib::cli::AnalysisSettings ToFile(std::FILE* file, std::size_t every)
+{
+    xsflib::cli::AnalysisSettings settings;
+    settings.progress_every = every;
+    settings.stream = file;
+    settings.warnings = file;
+
+    return settings;
+}
+
 // Analyzes every job. Those whose index is a multiple of 7 fail.
 bool AnalyzeAllButSevens(Job& job)
 {
@@ -462,7 +597,7 @@ std::set<std::string> ProgressLines(std::vector<Job>& jobs, std::size_t every)
     std::size_t warnings = 0;
     const auto run = [&jobs, every](std::FILE* file)
     {
-        xsflib::cli::AnalysisSettings settings{"", every, file};
+        xsflib::cli::AnalysisSettings settings = ToFile(file, every);
         settings.progress_interval = std::chrono::steady_clock::duration::zero();
         xsflib::cli::AnalyzeLengths(jobs, 4, AnalyzeAllButSevens, settings);
     };
@@ -501,7 +636,8 @@ void TestAnalysisSettings()
     // A format can name its pass in the progress lines.
     const auto named = [&jobs](std::FILE* file)
     {
-        xsflib::cli::AnalysisSettings settings{"", 250, file, "found the waves of"};
+        xsflib::cli::AnalysisSettings settings = ToFile(file, 250);
+        settings.progress = "found the waves of";
         settings.progress_interval = std::chrono::steady_clock::duration::zero();
         xsflib::cli::AnalyzeLengths(jobs, 4, AnalyzeAllButSevens, settings);
     };
@@ -588,7 +724,7 @@ void TestProgressByTime()
 // lines by time, however long the process pauses.
 xsflib::cli::AnalysisSettings LinesAtStartAndByCount(std::FILE* file)
 {
-    xsflib::cli::AnalysisSettings settings{"", 100, file};
+    xsflib::cli::AnalysisSettings settings = ToFile(file, 100);
     settings.progress_interval = std::chrono::hours(1);
 
     return settings;
@@ -928,6 +1064,7 @@ int main()
         TestOptionsAndInputs();
         TestTags();
         TestSkippedText();
+        TestHelp();
         TestNamesIn();
         TestAnalyzeAndWrite();
         TestMiniSettings();

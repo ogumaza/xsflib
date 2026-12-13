@@ -245,9 +245,9 @@ void TestDriverBlock()
     XSFLIB_CHECK(!CheckDriverBlock(DriverBlock(1, std::nullopt, true), kTwoVersions));
     XSFLIB_CHECK(!CheckDriverBlock(DriverBlock(2, std::nullopt, true), kTwoVersions));
     XSFLIB_CHECK(CheckDriverBlock(DriverBlock(3, std::nullopt, true), kTwoVersions) ==
-                 "driver block version 3; this player supports versions 1 to 2");
+                 "driver block version 3; this player supports versions 1 and 2");
     XSFLIB_CHECK(CheckDriverBlock(DriverBlock(0, std::nullopt, true), kTwoVersions) ==
-                 "driver block version 0; this player supports versions 1 to 2");
+                 "driver block version 0; this player supports versions 1 and 2");
 }
 
 template <typename Format>

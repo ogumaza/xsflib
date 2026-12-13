@@ -36,8 +36,17 @@ inline constexpr uint32_t kDescriptorFlagDriveStreamRequired = 2;
 // The output mode that version 1 plays: stereo (1).
 inline constexpr uint32_t kDescriptorOutputStereo = 1;
 
-// Why a player that supports version `supported` can't take a descriptor of `version`, or nothing.
+// The versions that a player supports, for its messages: "version 1", "versions 1 and 2" or "versions 1 to 3".
+std::string SupportedVersions(uint32_t lowest, uint32_t highest);
+
+// Why a player that supports version `supported` can't take a descriptor of `version`, or nothing: "process descriptor
+// version 2; this player supports version 1".
 std::optional<std::string> CheckDescriptorVersion(std::string_view name, uint32_t version, uint32_t supported);
+
+// Why a player that supports the versions from `lowest` to `highest` can't take a descriptor of `version`, or nothing:
+// "process descriptor version 3; this player supports versions 1 and 2" (SupportedVersions).
+std::optional<std::string> CheckDescriptorVersion(std::string_view name, uint32_t version, uint32_t lowest,
+                                                  uint32_t highest);
 
 // Why the flags of a version 1 descriptor fail, or nothing. The flags pass when they contain `required`, the flags that
 // version 1 requires, and no other bit outside `optional`, the flags that the player allows. `required` is 0 for no

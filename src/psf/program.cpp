@@ -13,6 +13,7 @@
 
 #include "chunks.h"
 #include "output_mode.h"
+#include "xsflib/psf/descriptor.h"
 #include "xsflib/psf/psf.h"
 #include "xsflib/psf/streaming.h"
 
@@ -134,10 +135,8 @@ std::optional<std::string> CheckDriverBlock(const std::vector<MemChunk>& memory,
     const uint32_t newest = std::max(layout.version, layout.newest_version);
     if (*version < layout.version || *version > newest)
     {
-        const std::string supported =
-            newest == layout.version ? "version " + std::to_string(newest)
-                                     : "versions " + std::to_string(layout.version) + " to " + std::to_string(newest);
-        return "driver block version " + std::to_string(*version) + "; this player supports " + supported;
+        return "driver block version " + std::to_string(*version) + "; this player supports " +
+               SupportedVersions(layout.version, newest);
     }
 
     if (layout.output_mode_offset && *mode != layout.output_mode)

@@ -3,16 +3,25 @@
 # The libraries that xsflib provides: with XSFLIB_PSF zlib (the PSF container), with XSFLIB_DISC_LIBRARIES zlib,
 # Zstandard, liblzma and bzip2 (for a library that reads disc images), with XSFLIB_ZSTD Zstandard alone, with
 # XSFLIB_ZLIB zlib alone (for the ROM sets), and with XSFLIB_CLI libFLAC (FLAC output). Installed libraries are used
-# where they exist. Otherwise each library is downloaded and built with xsflib. A universal macOS build (more than one
-# architecture in CMAKE_OSX_ARCHITECTURES) builds Zstandard, liblzma and libFLAC from source. Installed copies, such as
-# those from Homebrew, are built for the Mac's architecture only. zlib and bzip2 come with macOS for every
-# architecture.
+# where they exist. Otherwise each library is downloaded and built with xsflib. macOS builds download Zstandard,
+# liblzma and libFLAC whatever is installed. They link them statically, as Windows builds do. The installed copies, such
+# as those of Homebrew, are built for one architecture and for the macOS release that the package manager targets. That
+# release is newer than the deployment target (XsflibDeploymentTarget.cmake). A program would also load them at run
+# time from the folder they were installed in, and start only on a Mac with the same copies. A target of one of the
+# libraries that the parent project made before it added xsflib takes the place of the download on every system. zlib
+# and bzip2 come with macOS, for every architecture and for the deployment target.
 #
 # Each library is also available as xsflib::zlib, xsflib::zstd, xsflib::lzma, xsflib::bzip2 and xsflib::flac. A
 # project that uses xsflib links those rather than finding the libraries again.
 
 include(FetchContent)
-list(LENGTH CMAKE_OSX_ARCHITECTURES xsflib_osx_architectures)
+
+# Whether to look for installed copies of Zstandard, liblzma and libFLAC: everywhere but on macOS.
+if (APPLE)
+    set(xsflib_find_installed OFF)
+else()
+    set(xsflib_find_installed ON)
+endif()
 
 # The libraries that had to be downloaded, and the targets that build them. XSFLIB_INSTALL installs them beside xsflib
 # (XsflibInstall.cmake).
@@ -82,7 +91,7 @@ endif()
 
 if (XSFLIB_DISC_LIBRARIES OR XSFLIB_ZSTD)
     # Zstandard.
-    if (NOT TARGET zstd::libzstd AND xsflib_osx_architectures LESS 2)
+    if (NOT TARGET zstd::libzstd AND xsflib_find_installed)
         find_package(zstd CONFIG QUIET)
     endif()
     if (TARGET zstd::libzstd)
@@ -116,7 +125,7 @@ endif()
 
 if (XSFLIB_DISC_LIBRARIES)
     # liblzma.
-    if (NOT TARGET LibLZMA::LibLZMA AND xsflib_osx_architectures LESS 2)
+    if (NOT TARGET LibLZMA::LibLZMA AND xsflib_find_installed)
         find_package(LibLZMA QUIET)
     endif()
     if (TARGET LibLZMA::LibLZMA)
@@ -182,12 +191,12 @@ if (XSFLIB_DISC_LIBRARIES)
 endif()
 
 if (XSFLIB_CLI)
-    # libFLAC comes from its CMake package (vcpkg and other CMake-built installs), then from pkg-config (Homebrew and
-    # Linux distributions). If neither has it, it's fetched and built from source.
+    # libFLAC comes from its CMake package (vcpkg and other CMake-built installs), then from pkg-config (Linux
+    # distributions). If neither has it, and always on macOS, it's fetched and built from source.
     set(xsflib_flac "")
     if (TARGET FLAC::FLAC)
         set(xsflib_flac FLAC::FLAC)
-    elseif (xsflib_osx_architectures LESS 2)
+    elseif (xsflib_find_installed)
         find_package(FLAC CONFIG QUIET)
         if (TARGET FLAC::FLAC)
             set(xsflib_flac FLAC::FLAC)

@@ -12,6 +12,8 @@
 #include <string>
 #include <vector>
 
+#include "xsflib/cli/streams.h"
+
 namespace xsflib::rip
 {
 
@@ -36,10 +38,12 @@ std::string ReadHead(const std::string& path, std::size_t size = 8);
 // `suffix` added, such as "_xyz".
 std::filesystem::path DefaultOutputDir(const std::string& input, const std::string& suffix);
 
-// Prints the output folder of the rip, or the output file of the play tool, as the last line about the input.
+// Prints the output folder of the rip, or the output file of the play tool, as the last line about the input, on the
+// progress stream (cli::Progress).
 inline void ReportOutput(const std::filesystem::path& out_dir)
 {
-    std::fprintf(stderr, "output: %s\n", std::filesystem::absolute(out_dir).lexically_normal().string().c_str());
+    std::fprintf(cli::Progress(), "output: %s\n",
+                 std::filesystem::absolute(out_dir).lexically_normal().string().c_str());
 }
 
 // Reports that no sound matched --only (`only_text`, empty if it wasn't given) or --bgm. Returns the exit code, 1.
